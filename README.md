@@ -11,18 +11,19 @@ identical to the original but carries the encrypted secret in its
 least-significant bits. The same seed is required to get the secret back
 out.
 
-## Why not [word2png](https://github.com/theskyinflames/word2png)?
+## Why real steganography
 
-word2png already does the encryption well (AES-256-GCM with an Argon2id-derived
-key), but the "hiding" part isn't real steganography: it renders a brand-new
-image where each line of pixels is a word, using a small fixed color
-palette. The result is visibly "a data blob" to anyone who looks at it, and
-the image's own dimensions leak the number and length of the hidden words.
+It's not enough to just encrypt a secret well — if the encrypted output is
+an obviously synthetic image (e.g. a grid of flat colors, one line per
+word), anyone who sees it immediately knows it's "a data blob" worth
+attacking, and metadata like the image's own dimensions can leak the
+number and length of the hidden words.
 
-`hidden` fixes that by embedding the secret into an actual photo you supply,
-changing only the least-significant bit of the R/G/B channels — invisible to
-the eye — instead of generating a new image. The output's dimensions come
-from your carrier photo, not from the secret's length.
+`hidden` avoids that by embedding the secret into an actual photo you
+supply, changing only the least-significant bit of the R/G/B channels —
+invisible to the eye — instead of generating a new image from scratch. The
+output's dimensions come from your carrier photo, not from the secret's
+length.
 
 ## How it works
 
