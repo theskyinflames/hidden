@@ -1,5 +1,9 @@
 # hidden
 
+![Go Version](https://img.shields.io/badge/go-1.26-00ADD8?logo=go&logoColor=white)
+![Status](https://img.shields.io/badge/status-proof--of--concept-yellow)
+![Crypto](https://img.shields.io/badge/crypto-Argon2id%20%2B%20XChaCha20--Poly1305-informational)
+
 `hidden` hides an encrypted secret (e.g. a crypto wallet seed phrase) inside
 the pixels of an ordinary photo. Give it a PNG or JPEG carrier image, the
 secret text, and a seed (passphrase); it produces a PNG that looks
