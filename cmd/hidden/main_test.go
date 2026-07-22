@@ -10,6 +10,32 @@ import (
 	"github.com/theskyinflames/hidden/lib"
 )
 
+func TestStripOneTrailingNewline(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"lf", "seed phrase\n", "seed phrase"},
+		{"crlf", "seed phrase\r\n", "seed phrase"},
+		{"lone cr", "seed phrase\r", "seed phrase"},
+		{"no trailing newline", "seed phrase", "seed phrase"},
+		{"only one of several newlines", "seed phrase\n\n", "seed phrase\n"},
+		{"preserves trailing spaces", "seed phrase  \n", "seed phrase  "},
+		{"preserves interior newlines", "line1\nline2\n", "line1\nline2"},
+		{"empty", "", ""},
+		{"just a newline", "\n", ""},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.want, string(stripOneTrailingNewline([]byte(tc.in))))
+		})
+	}
+}
+
 func TestCheckOutputPath(t *testing.T) {
 	t.Parallel()
 
