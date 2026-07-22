@@ -46,9 +46,13 @@ func printUsage() {
 	fmt.Fprintln(os.Stderr, `hidden hides an encrypted secret inside a PNG image.
 
 Usage:
-  hidden hide    -in <image> -out <image.png> (-text <secret> | -text-file <path>)
+  hidden hide    -in <image> -out <image.png> -text-file <path>
                  [-argon-memory MiB] [-argon-time N] [-argon-threads N] [-force]
   hidden reveal  -in <image.png> [-out <path>] [-force]
+
+The secret comes from -text-file. The inline -text flag exists for quick
+testing only and requires -unsafe-text, since it leaks the secret into shell
+history and the process list.
 
 Output is written atomically and never overwrites an existing file (or the
 input) unless you pass -force.
@@ -66,8 +70,9 @@ func runHide(args []string) int {
 	fs := flag.NewFlagSet("hide", flag.ContinueOnError)
 	in := fs.String("in", "", "carrier image path (PNG or JPEG); output is always PNG")
 	out := fs.String("out", "", "output PNG path")
-	text := fs.String("text", "", "secret text (visible in shell history/process list; prefer -text-file)")
+	text := fs.String("text", "", "secret text inline; leaks into shell history/process list, so it requires -unsafe-text. Prefer -text-file")
 	textFile := fs.String("text-file", "", "path to a file containing the secret text")
+	unsafeText := fs.Bool("unsafe-text", false, "acknowledge that -text exposes the secret in shell history and the process list")
 	force := fs.Bool("force", false, "overwrite -out if it already exists")
 
 	def := lib.DefaultKDFParams()
@@ -89,6 +94,11 @@ func runHide(args []string) int {
 
 	params, err := argonParamsFromFlags(*argonMemMiB, *argonTime, *argonThreads)
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
+		return 2
+	}
+
+	if err := checkTextSource(*text, *unsafeText); err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 2
 	}
@@ -304,6 +314,19 @@ func sameFile(a, b string) bool {
 		return filepath.Clean(a) == filepath.Clean(b)
 	}
 	return absA == absB
+}
+
+// checkTextSource refuses the inline -text flag unless the user has explicitly
+// acknowledged its risk with -unsafe-text. -text is convenient for testing but
+// leaves the plaintext secret in shell history and the process list — exactly
+// what a wallet tool must not do by default — so -text-file is the supported
+// path.
+func checkTextSource(text string, unsafeText bool) error {
+	if text != "" && !unsafeText {
+		return errors.New("-text exposes the secret in shell history and the process list; " +
+			"use -text-file instead, or pass -unsafe-text to override")
+	}
+	return nil
 }
 
 func readSecretText(text, textFile string) ([]byte, error) {

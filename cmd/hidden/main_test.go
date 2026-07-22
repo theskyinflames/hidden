@@ -36,6 +36,15 @@ func TestStripOneTrailingNewline(t *testing.T) {
 	}
 }
 
+func TestCheckTextSource(t *testing.T) {
+	t.Parallel()
+
+	require.Error(t, checkTextSource("inline secret", false), "-text without -unsafe-text must be refused")
+	require.NoError(t, checkTextSource("inline secret", true), "-text with -unsafe-text is allowed")
+	require.NoError(t, checkTextSource("", false), "no -text is fine")
+	require.NoError(t, checkTextSource("", true), "-unsafe-text without -text is harmless")
+}
+
 func TestCheckOutputPath(t *testing.T) {
 	t.Parallel()
 
