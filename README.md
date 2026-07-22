@@ -1,7 +1,8 @@
 # hidden
 
 ![Go Version](https://img.shields.io/badge/go-1.26-00ADD8?logo=go&logoColor=white)
-![Status](https://img.shields.io/badge/status-proof--of--concept-yellow)
+![Status](https://img.shields.io/badge/status-active-brightgreen)
+![Security](https://img.shields.io/badge/security-hardened-brightgreen)
 ![Crypto](https://img.shields.io/badge/crypto-Argon2id%20%2B%20XChaCha20--Poly1305-informational)
 
 `hidden` hides an encrypted secret (e.g. a crypto wallet seed phrase) inside
@@ -20,9 +21,9 @@ attacking, and metadata like the image's own dimensions can leak the
 number and length of the hidden words.
 
 `hidden` avoids that by embedding the secret into an actual photo you
-supply, changing only the least-significant bit of the R/G/B channels —
-invisible to the eye — instead of generating a new image from scratch. The
-output's dimensions come from your carrier photo, not from the secret's
+supply, adjusting the R/G/B channels by at most 1 (in their least-significant
+bit) — invisible to the eye — instead of generating a new image from scratch.
+The output's dimensions come from your carrier photo, not from the secret's
 length.
 
 ## How it works
@@ -93,7 +94,13 @@ Output is written atomically (temp file + rename), so a failure mid-write
 never truncates or corrupts the destination. `hidden` refuses to write over
 the input or any existing file unless you pass `-force`.
 
-## Known limitations (this is a POC)
+## Known limitations
+
+The security remediation plan in [`SECURITY_TODO.md`](SECURITY_TODO.md) has been
+fully implemented (bounded-memory decode, a versioned self-describing header,
+tunable wallet-grade Argon2id, secret zeroization, LSB matching, atomic writes,
+and AEAD-bound metadata). What remains are inherent trade-offs, not unfinished
+work:
 
 - LSB matching defeats the classic pairs-of-values detectors (chi-square, RS,
   sample-pair), but not more advanced adaptive/matrix-embedding steganalysis,
