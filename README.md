@@ -41,13 +41,18 @@ length.
    this avoids entirely.
 
 **Hiding:**
-1. The salt is written to a fixed location in the image (it doesn't need
-   to be secret — salts never do).
+1. A small versioned header (magic + format version + KDF id + the exact
+   Argon2 parameters used) and the salt are written to a fixed location in
+   the image. Neither is secret — salts never are, and the header only
+   records how to reproduce the keys. Storing the parameters means changing
+   the defaults later never makes an existing image undecodable: `reveal`
+   derives keys with the params the image was made with, and refuses images
+   whose header it doesn't recognize.
 2. The nonce and ciphertext are scattered across the image's remaining
    pixels in an order derived from the permutation key, using a
    ChaCha20-keystream-seeded shuffle. Without the seed, an observer can
-   tell the image came from this tool (because of the fixed salt slot) but
-   not where the actual secret lives in the pixel grid.
+   tell the image came from this tool (because of the fixed header/salt
+   slot) but not where the actual secret lives in the pixel grid.
 3. Only 1 bit per R/G/B channel is touched (alpha is left alone), so a
    typical hide flips ~1% of pixels by exactly 1 in one channel — invisible
    to the eye, verified during development against real test images.
