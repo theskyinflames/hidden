@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 
 	"golang.org/x/crypto/argon2"
 	"golang.org/x/crypto/chacha20poly1305"
@@ -100,6 +101,25 @@ var (
 // wrong passphrase and on a corrupted/tampered image.
 var ErrWrongSeed = errors.New("wrong seed or corrupted image")
 
+// Wipe zeroes b in place. Callers should Wipe sensitive material — the
+// passphrase, derived keys, and the plaintext secret — as soon as they are
+// done with it, to shrink the window in which it can leak to swap, a core
+// dump, or a /proc read.
+//
+// This is best-effort, and Go bounds how good it can be: the garbage collector
+// may already have copied the bytes elsewhere on the heap (Go values can
+// move), immutable strings can't be wiped at all (so keep secrets in []byte
+// and never convert them to string), and the language has no volatile write,
+// so in principle a future compiler could elide the zeroing of a slice that is
+// never read again. The runtime.KeepAlive below and Go's current lack of such
+// dead-store elimination make that unlikely today, but it is not guaranteed.
+func Wipe(b []byte) {
+	for i := range b {
+		b[i] = 0
+	}
+	runtime.KeepAlive(b)
+}
+
 // GenerateSalt returns a fresh random salt for key derivation.
 func GenerateSalt() ([]byte, error) {
 	salt := make([]byte, SaltSize)
@@ -117,14 +137,19 @@ func GenerateSalt() ([]byte, error) {
 //
 // The same params must be used to derive keys for reveal as were used for
 // hide; they are persisted in the image header for exactly this reason.
-func DeriveKeys(passphrase string, salt []byte, p KDFParams) (encKey, permKey []byte, err error) {
+//
+// passphrase is []byte (not string) so the caller can Wipe it; DeriveKeys does
+// not wipe the caller's passphrase or salt, but does wipe its own internal
+// master key. The returned encKey and permKey are the caller's to Wipe.
+func DeriveKeys(passphrase, salt []byte, p KDFParams) (encKey, permKey []byte, err error) {
 	if len(salt) != SaltSize {
 		return nil, nil, fmt.Errorf("salt must be %d bytes", SaltSize)
 	}
 	if err := p.Validate(); err != nil {
 		return nil, nil, fmt.Errorf("kdf params: %w", err)
 	}
-	masterKey := argon2.IDKey([]byte(passphrase), salt, p.Time, p.Memory, p.Threads, p.KeyLen)
+	masterKey := argon2.IDKey(passphrase, salt, p.Time, p.Memory, p.Threads, p.KeyLen)
+	defer Wipe(masterKey)
 
 	encKey = make([]byte, 32)
 	if _, err = io.ReadFull(hkdf.New(sha256.New, masterKey, nil, hkdfInfoEncKey), encKey); err != nil {
@@ -151,7 +176,11 @@ func Encrypt(encKey, plaintext []byte) (nonce, ciphertext []byte, err error) {
 		return nil, nil, fmt.Errorf("generate nonce: %w", err)
 	}
 
-	ciphertext = aead.Seal(nil, nonce, pad(plaintext), nil)
+	// pad copies the plaintext into a padded buffer; wipe that copy once it's
+	// sealed so the secret doesn't linger in a second heap allocation.
+	padded := pad(plaintext)
+	defer Wipe(padded)
+	ciphertext = aead.Seal(nil, nonce, padded, nil)
 	return nonce, ciphertext, nil
 }
 

@@ -24,7 +24,7 @@ func TestEncryptDecryptRoundTrip(t *testing.T) {
 
 			salt, err := lib.GenerateSalt()
 			require.NoError(t, err)
-			encKey, _, err := lib.DeriveKeys("correct horse battery staple", salt, fastKDFParams())
+			encKey, _, err := lib.DeriveKeys([]byte("correct horse battery staple"), salt, fastKDFParams())
 			require.NoError(t, err)
 
 			nonce, ciphertext, err := lib.Encrypt(encKey, tc.plaintext)
@@ -42,13 +42,13 @@ func TestDecryptWrongKeyFails(t *testing.T) {
 
 	salt, err := lib.GenerateSalt()
 	require.NoError(t, err)
-	encKey, _, err := lib.DeriveKeys("right seed", salt, fastKDFParams())
+	encKey, _, err := lib.DeriveKeys([]byte("right seed"), salt, fastKDFParams())
 	require.NoError(t, err)
 
 	nonce, ciphertext, err := lib.Encrypt(encKey, []byte("top secret"))
 	require.NoError(t, err)
 
-	wrongKey, _, err := lib.DeriveKeys("wrong seed", salt, fastKDFParams())
+	wrongKey, _, err := lib.DeriveKeys([]byte("wrong seed"), salt, fastKDFParams())
 	require.NoError(t, err)
 
 	_, err = lib.Decrypt(wrongKey, nonce, ciphertext)
@@ -63,9 +63,9 @@ func TestDeriveKeysAreSaltDependent(t *testing.T) {
 	saltB, err := lib.GenerateSalt()
 	require.NoError(t, err)
 
-	encKeyA, permKeyA, err := lib.DeriveKeys("same seed", saltA, fastKDFParams())
+	encKeyA, permKeyA, err := lib.DeriveKeys([]byte("same seed"), saltA, fastKDFParams())
 	require.NoError(t, err)
-	encKeyB, permKeyB, err := lib.DeriveKeys("same seed", saltB, fastKDFParams())
+	encKeyB, permKeyB, err := lib.DeriveKeys([]byte("same seed"), saltB, fastKDFParams())
 	require.NoError(t, err)
 
 	require.NotEqual(t, encKeyA, encKeyB)
@@ -79,9 +79,9 @@ func TestDeriveKeysDeterministic(t *testing.T) {
 	salt, err := lib.GenerateSalt()
 	require.NoError(t, err)
 
-	encKey1, permKey1, err := lib.DeriveKeys("stable seed", salt, fastKDFParams())
+	encKey1, permKey1, err := lib.DeriveKeys([]byte("stable seed"), salt, fastKDFParams())
 	require.NoError(t, err)
-	encKey2, permKey2, err := lib.DeriveKeys("stable seed", salt, fastKDFParams())
+	encKey2, permKey2, err := lib.DeriveKeys([]byte("stable seed"), salt, fastKDFParams())
 	require.NoError(t, err)
 
 	require.Equal(t, encKey1, encKey2)
@@ -101,7 +101,7 @@ func TestDefaultKDFParamsAreValid(t *testing.T) {
 	// to end rather than only passing Validate.
 	salt, err := lib.GenerateSalt()
 	require.NoError(t, err)
-	encKey, permKey, err := lib.DeriveKeys("default-params seed", salt, p)
+	encKey, permKey, err := lib.DeriveKeys([]byte("default-params seed"), salt, p)
 	require.NoError(t, err)
 	require.Len(t, encKey, 32)
 	require.Len(t, permKey, 32)
@@ -134,6 +134,17 @@ func TestDeriveKeysRejectsInvalidParams(t *testing.T) {
 
 	salt, err := lib.GenerateSalt()
 	require.NoError(t, err)
-	_, _, err = lib.DeriveKeys("seed", salt, lib.KDFParams{Time: 0, Memory: 8 * 1024, Threads: 1, KeyLen: 32})
+	_, _, err = lib.DeriveKeys([]byte("seed"), salt, lib.KDFParams{Time: 0, Memory: 8 * 1024, Threads: 1, KeyLen: 32})
 	require.Error(t, err)
+}
+
+func TestWipeZeroesSlice(t *testing.T) {
+	t.Parallel()
+
+	b := []byte("super secret seed phrase")
+	lib.Wipe(b)
+	require.Equal(t, make([]byte, len(b)), b)
+
+	require.NotPanics(t, func() { lib.Wipe(nil) })
+	require.NotPanics(t, func() { lib.Wipe([]byte{}) })
 }
