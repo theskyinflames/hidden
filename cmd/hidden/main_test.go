@@ -1,12 +1,51 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/theskyinflames/hidden/lib"
 )
+
+func TestCheckOutputPath(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	in := filepath.Join(dir, "cover.png")
+	require.NoError(t, os.WriteFile(in, []byte("carrier"), 0o600))
+	existing := filepath.Join(dir, "existing.png")
+	require.NoError(t, os.WriteFile(existing, []byte("prior"), 0o600))
+	fresh := filepath.Join(dir, "fresh.png")
+
+	t.Run("refuses in == out regardless of force", func(t *testing.T) {
+		t.Parallel()
+		require.Error(t, checkOutputPath(in, in, false))
+		require.Error(t, checkOutputPath(in, in, true))
+	})
+
+	t.Run("refuses in == out across relative and absolute paths", func(t *testing.T) {
+		t.Parallel()
+		require.Error(t, checkOutputPath("./a/../cover.png", "cover.png", false))
+	})
+
+	t.Run("refuses existing out without force", func(t *testing.T) {
+		t.Parallel()
+		require.Error(t, checkOutputPath(in, existing, false))
+	})
+
+	t.Run("allows existing out with force", func(t *testing.T) {
+		t.Parallel()
+		require.NoError(t, checkOutputPath(in, existing, true))
+	})
+
+	t.Run("allows a fresh out path", func(t *testing.T) {
+		t.Parallel()
+		require.NoError(t, checkOutputPath(in, fresh, false))
+	})
+}
 
 func TestArgonParamsFromFlags(t *testing.T) {
 	t.Parallel()
