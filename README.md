@@ -42,7 +42,10 @@ length.
    XChaCha20-Poly1305, using a random 24-byte nonce. The extended nonce
    makes nonce reuse practically impossible even across many encryptions
    with the same key — a real limitation of AES-GCM's 96-bit nonce that
-   this avoids entirely.
+   this avoids entirely. The header and salt are passed as authenticated
+   associated data, so the format version is cryptographically bound to the
+   ciphertext and any tampering with them fails as an authentication error
+   rather than a silent wrong-key decrypt.
 
 **Hiding:**
 1. A small versioned header (magic + format version + KDF id + the exact

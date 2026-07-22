@@ -69,6 +69,23 @@ func (h Header) MarshalBinary() ([]byte, error) {
 	return buf, nil
 }
 
+// AssociatedData returns the additional authenticated data that binds an
+// image's cleartext header and salt to its ciphertext. Passing it to Encrypt
+// and Decrypt means any tampering with the stored format version or KDF params
+// (or the salt) makes decryption fail authentication rather than silently
+// derive a wrong key. hide and reveal must build it identically, which is why
+// it lives here rather than being assembled at each call site.
+func AssociatedData(hdr Header, salt []byte) ([]byte, error) {
+	headerBytes, err := hdr.MarshalBinary()
+	if err != nil {
+		return nil, err
+	}
+	aad := make([]byte, 0, len(headerBytes)+len(salt))
+	aad = append(aad, headerBytes...)
+	aad = append(aad, salt...)
+	return aad, nil
+}
+
 // ParseHeader deserializes a header from the first HeaderSize bytes of data,
 // validating the magic and version. A wrong magic yields ErrUnknownFormat and
 // an unknown version yields ErrUnsupportedVersion, so callers can tell "not

@@ -77,7 +77,9 @@ func TestRevealUsesStoredKDFParams(t *testing.T) {
 
 	encKey, permKey, err := lib.DeriveKeys([]byte("stored-params seed"), salt, header.Params)
 	require.NoError(t, err)
-	nonce, ciphertext, err := lib.Encrypt(encKey, []byte("recovered via stored params"))
+	aad, err := lib.AssociatedData(header, salt)
+	require.NoError(t, err)
+	nonce, ciphertext, err := lib.Encrypt(encKey, []byte("recovered via stored params"), aad)
 	require.NoError(t, err)
 	require.NoError(t, lib.Embed(img, header, salt, permKey, nonce, ciphertext))
 
@@ -89,7 +91,9 @@ func TestRevealUsesStoredKDFParams(t *testing.T) {
 	require.NoError(t, err)
 	gotNonce, gotCiphertext, err := lib.ExtractPayload(img, gotPermKey)
 	require.NoError(t, err)
-	plaintext, err := lib.Decrypt(gotEncKey, gotNonce, gotCiphertext)
+	gotAAD, err := lib.AssociatedData(gotHeader, gotSalt)
+	require.NoError(t, err)
+	plaintext, err := lib.Decrypt(gotEncKey, gotNonce, gotCiphertext, gotAAD)
 	require.NoError(t, err)
 	require.Equal(t, []byte("recovered via stored params"), plaintext)
 }
