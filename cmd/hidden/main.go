@@ -317,10 +317,27 @@ func readSecretText(text, textFile string) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read text file: %w", err)
 		}
-		return bytes.TrimRight(data, "\n"), nil
+		return stripOneTrailingNewline(data), nil
 	default:
 		return nil, errors.New("specify the secret with -text or -text-file")
 	}
+}
+
+// stripOneTrailingNewline removes exactly one trailing line ending — "\r\n",
+// "\n", or a lone "\r" — and nothing else. A text editor almost always appends
+// a single newline to a seed file, so removing it avoids a corrupt secret;
+// preserving everything else (further newlines, trailing spaces) means an
+// intentionally whitespace-bearing seed survives verbatim. The previous
+// TrimRight("\n") both left a CRLF's "\r" inside the secret and swallowed
+// multiple trailing newlines.
+func stripOneTrailingNewline(data []byte) []byte {
+	if n := len(data); n > 0 && data[n-1] == '\n' {
+		data = data[:n-1]
+	}
+	if n := len(data); n > 0 && data[n-1] == '\r' {
+		data = data[:n-1]
+	}
+	return data
 }
 
 // promptSeed reads the seed from the controlling terminal with echo
