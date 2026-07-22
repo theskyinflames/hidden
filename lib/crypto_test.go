@@ -27,10 +27,10 @@ func TestEncryptDecryptRoundTrip(t *testing.T) {
 			encKey, _, err := lib.DeriveKeys([]byte("correct horse battery staple"), salt, fastKDFParams())
 			require.NoError(t, err)
 
-			nonce, ciphertext, err := lib.Encrypt(encKey, tc.plaintext)
+			nonce, ciphertext, err := lib.Encrypt(encKey, tc.plaintext, nil)
 			require.NoError(t, err)
 
-			got, err := lib.Decrypt(encKey, nonce, ciphertext)
+			got, err := lib.Decrypt(encKey, nonce, ciphertext, nil)
 			require.NoError(t, err)
 			require.Equal(t, tc.plaintext, got)
 		})
@@ -45,14 +45,42 @@ func TestDecryptWrongKeyFails(t *testing.T) {
 	encKey, _, err := lib.DeriveKeys([]byte("right seed"), salt, fastKDFParams())
 	require.NoError(t, err)
 
-	nonce, ciphertext, err := lib.Encrypt(encKey, []byte("top secret"))
+	nonce, ciphertext, err := lib.Encrypt(encKey, []byte("top secret"), nil)
 	require.NoError(t, err)
 
 	wrongKey, _, err := lib.DeriveKeys([]byte("wrong seed"), salt, fastKDFParams())
 	require.NoError(t, err)
 
-	_, err = lib.Decrypt(wrongKey, nonce, ciphertext)
+	_, err = lib.Decrypt(wrongKey, nonce, ciphertext, nil)
 	require.ErrorIs(t, err, lib.ErrWrongSeed)
+}
+
+func TestDecryptRejectsTamperedAssociatedData(t *testing.T) {
+	t.Parallel()
+
+	salt, err := lib.GenerateSalt()
+	require.NoError(t, err)
+	encKey, _, err := lib.DeriveKeys([]byte("seed"), salt, fastKDFParams())
+	require.NoError(t, err)
+
+	aad, err := lib.AssociatedData(lib.DefaultHeader(), salt)
+	require.NoError(t, err)
+	nonce, ciphertext, err := lib.Encrypt(encKey, []byte("bound to the header"), aad)
+	require.NoError(t, err)
+
+	// Same key, but AAD from a header with different (tampered) params.
+	tampered := lib.DefaultHeader()
+	tampered.Params.Time++
+	tamperedAAD, err := lib.AssociatedData(tampered, salt)
+	require.NoError(t, err)
+
+	_, err = lib.Decrypt(encKey, nonce, ciphertext, tamperedAAD)
+	require.ErrorIs(t, err, lib.ErrWrongSeed)
+
+	// The original AAD still opens it, confirming the failure was the AAD.
+	got, err := lib.Decrypt(encKey, nonce, ciphertext, aad)
+	require.NoError(t, err)
+	require.Equal(t, []byte("bound to the header"), got)
 }
 
 func TestDeriveKeysAreSaltDependent(t *testing.T) {
