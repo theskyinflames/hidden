@@ -24,7 +24,7 @@ func TestEncryptDecryptRoundTrip(t *testing.T) {
 
 			salt, err := lib.GenerateSalt()
 			require.NoError(t, err)
-			encKey, _, err := lib.DeriveKeys("correct horse battery staple", salt, lib.DefaultKDFParams())
+			encKey, _, err := lib.DeriveKeys("correct horse battery staple", salt, fastKDFParams())
 			require.NoError(t, err)
 
 			nonce, ciphertext, err := lib.Encrypt(encKey, tc.plaintext)
@@ -42,13 +42,13 @@ func TestDecryptWrongKeyFails(t *testing.T) {
 
 	salt, err := lib.GenerateSalt()
 	require.NoError(t, err)
-	encKey, _, err := lib.DeriveKeys("right seed", salt, lib.DefaultKDFParams())
+	encKey, _, err := lib.DeriveKeys("right seed", salt, fastKDFParams())
 	require.NoError(t, err)
 
 	nonce, ciphertext, err := lib.Encrypt(encKey, []byte("top secret"))
 	require.NoError(t, err)
 
-	wrongKey, _, err := lib.DeriveKeys("wrong seed", salt, lib.DefaultKDFParams())
+	wrongKey, _, err := lib.DeriveKeys("wrong seed", salt, fastKDFParams())
 	require.NoError(t, err)
 
 	_, err = lib.Decrypt(wrongKey, nonce, ciphertext)
@@ -63,9 +63,9 @@ func TestDeriveKeysAreSaltDependent(t *testing.T) {
 	saltB, err := lib.GenerateSalt()
 	require.NoError(t, err)
 
-	encKeyA, permKeyA, err := lib.DeriveKeys("same seed", saltA, lib.DefaultKDFParams())
+	encKeyA, permKeyA, err := lib.DeriveKeys("same seed", saltA, fastKDFParams())
 	require.NoError(t, err)
-	encKeyB, permKeyB, err := lib.DeriveKeys("same seed", saltB, lib.DefaultKDFParams())
+	encKeyB, permKeyB, err := lib.DeriveKeys("same seed", saltB, fastKDFParams())
 	require.NoError(t, err)
 
 	require.NotEqual(t, encKeyA, encKeyB)
@@ -79,11 +79,61 @@ func TestDeriveKeysDeterministic(t *testing.T) {
 	salt, err := lib.GenerateSalt()
 	require.NoError(t, err)
 
-	encKey1, permKey1, err := lib.DeriveKeys("stable seed", salt, lib.DefaultKDFParams())
+	encKey1, permKey1, err := lib.DeriveKeys("stable seed", salt, fastKDFParams())
 	require.NoError(t, err)
-	encKey2, permKey2, err := lib.DeriveKeys("stable seed", salt, lib.DefaultKDFParams())
+	encKey2, permKey2, err := lib.DeriveKeys("stable seed", salt, fastKDFParams())
 	require.NoError(t, err)
 
 	require.Equal(t, encKey1, encKey2)
 	require.Equal(t, permKey1, permKey2)
+}
+
+func TestDefaultKDFParamsAreValid(t *testing.T) {
+	t.Parallel()
+
+	p := lib.DefaultKDFParams()
+	require.NoError(t, p.Validate())
+	// H4: defaults raised to wallet-grade memory. This locks the floor so a
+	// future edit can't quietly weaken it back below 256 MiB.
+	require.GreaterOrEqual(t, p.Memory, uint32(256*1024), "default Argon2 memory should be >= 256 MiB")
+
+	// One real derivation with the production defaults, proving they work end
+	// to end rather than only passing Validate.
+	salt, err := lib.GenerateSalt()
+	require.NoError(t, err)
+	encKey, permKey, err := lib.DeriveKeys("default-params seed", salt, p)
+	require.NoError(t, err)
+	require.Len(t, encKey, 32)
+	require.Len(t, permKey, 32)
+	require.NotEqual(t, encKey, permKey)
+}
+
+func TestKDFParamsValidateRejectsBadParams(t *testing.T) {
+	t.Parallel()
+
+	base := lib.DefaultKDFParams()
+	testCases := []struct {
+		name   string
+		params lib.KDFParams
+	}{
+		{"zero time", lib.KDFParams{Time: 0, Memory: base.Memory, Threads: base.Threads, KeyLen: base.KeyLen}},
+		{"zero threads", lib.KDFParams{Time: base.Time, Memory: base.Memory, Threads: 0, KeyLen: base.KeyLen}},
+		{"memory below 8*threads", lib.KDFParams{Time: base.Time, Memory: 8*4 - 1, Threads: 4, KeyLen: base.KeyLen}},
+		{"short key", lib.KDFParams{Time: base.Time, Memory: base.Memory, Threads: base.Threads, KeyLen: 8}},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			require.Error(t, tc.params.Validate())
+		})
+	}
+}
+
+func TestDeriveKeysRejectsInvalidParams(t *testing.T) {
+	t.Parallel()
+
+	salt, err := lib.GenerateSalt()
+	require.NoError(t, err)
+	_, _, err = lib.DeriveKeys("seed", salt, lib.KDFParams{Time: 0, Memory: 8 * 1024, Threads: 1, KeyLen: 32})
+	require.Error(t, err)
 }

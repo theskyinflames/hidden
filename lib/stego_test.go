@@ -25,11 +25,19 @@ func newTestImage(w, h int) *image.NRGBA {
 	return img
 }
 
+// fastKDFParams returns deliberately light Argon2id parameters so tests that
+// need real key derivation stay fast. The production defaults
+// (DefaultKDFParams) are far stronger and are exercised on their own by
+// TestDefaultKDFParamsAreValid.
+func fastKDFParams() lib.KDFParams {
+	return lib.KDFParams{Time: 1, Memory: 8 * 1024, Threads: 1, KeyLen: 32}
+}
+
 func testKeys(t *testing.T, seed string) (encKey, permKey, salt []byte) {
 	t.Helper()
 	salt, err := lib.GenerateSalt()
 	require.NoError(t, err)
-	encKey, permKey, err = lib.DeriveKeys(seed, salt, lib.DefaultKDFParams())
+	encKey, permKey, err = lib.DeriveKeys(seed, salt, fastKDFParams())
 	require.NoError(t, err)
 	return encKey, permKey, salt
 }
@@ -86,9 +94,9 @@ func TestEmbedDifferentPermKeysScatterDifferently(t *testing.T) {
 	imgB := newTestImage(64, 64)
 	salt, err := lib.GenerateSalt()
 	require.NoError(t, err)
-	_, permKeyA, err := lib.DeriveKeys("seed A", salt, lib.DefaultKDFParams())
+	_, permKeyA, err := lib.DeriveKeys("seed A", salt, fastKDFParams())
 	require.NoError(t, err)
-	_, permKeyB, err := lib.DeriveKeys("seed B", salt, lib.DefaultKDFParams())
+	_, permKeyB, err := lib.DeriveKeys("seed B", salt, fastKDFParams())
 	require.NoError(t, err)
 
 	nonce := make([]byte, 24)
