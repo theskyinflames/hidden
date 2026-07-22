@@ -2,7 +2,11 @@
 
 Audit of the `hidden` steganographic wallet-seed tool. Findings are ordered
 by severity. Each item lists **where**, **why it matters**, and a concrete
-**fix**. This is a plan only — nothing here has been changed yet.
+**fix**.
+
+**Status: all findings below are implemented and merged into `main`.** M3 was
+folded into the H1 change (overflow-guarded, bounded slot math) rather than
+landing as a separate commit. Each item shipped as its own PR.
 
 Scope reviewed: `lib/crypto.go`, `lib/stego.go`, `lib/image.go`,
 `cmd/hidden/main.go`, `README.md`.
@@ -11,7 +15,7 @@ Scope reviewed: `lib/crypto.go`, `lib/stego.go`, `lib/image.go`,
 
 ## HIGH
 
-- [ ] **H1 — Unbounded memory allocation on image load (DoS + breaks on normal large photos)**
+- [x] **H1 — Unbounded memory allocation on image load (DoS + breaks on normal large photos)**
   - **Where:** `lib/stego.go:187` `newSlotStream`, invoked from `Embed`
     (`stego.go:58`) and `ExtractPayload` (`stego.go:86`).
   - **Why:** It eagerly builds `make([]int, width*height*3 - reserved)` —
@@ -30,7 +34,7 @@ Scope reviewed: `lib/crypto.go`, `lib/stego.go`, `lib/image.go`,
     `int64`, reject before allocating). Memory then scales with the secret,
     not the carrier.
 
-- [ ] **H2 — No format version or KDF parameters stored in the image**
+- [x] **H2 — No format version or KDF parameters stored in the image**
   - **Where:** Format is implicit across `crypto.go` (Argon2 consts
     `crypto.go:23-28`) and `stego.go` layout; nothing is written to identify
     the scheme.
@@ -45,7 +49,7 @@ Scope reviewed: `lib/crypto.go`, `lib/stego.go`, `lib/image.go`,
     header and derives keys with the *stored* params. Reserve the header in the
     capacity math. This is the enabler for H3 and H4.
 
-- [ ] **H3 — Sensitive material is never zeroized**
+- [x] **H3 — Sensitive material is never zeroized**
   - **Where:** `crypto.go` `masterKey`/`encKey`/`permKey`; `main.go` `seed` &
     `confirmation` (`[]byte` then copied into an immutable `string(seed)`),
     `secret`, `plaintext`.
@@ -60,7 +64,7 @@ Scope reviewed: `lib/crypto.go`, `lib/stego.go`, `lib/image.go`,
     relocation). Consider `mlock` (via `golang.org/x/sys/unix`) as a later
     hardening step.
 
-- [ ] **H4 — Argon2 parameters below wallet-grade and not tunable**
+- [x] **H4 — Argon2 parameters below wallet-grade and not tunable**
   - **Where:** `crypto.go:23-28` (time=3, memory=64 MiB, threads=4).
   - **Why:** 64 MiB is RFC 9106's *memory-constrained* profile. Derivation
     here is one-shot and interactive (generous latency budget), so this leaves
@@ -76,7 +80,7 @@ Scope reviewed: `lib/crypto.go`, `lib/stego.go`, `lib/image.go`,
 
 ## MEDIUM
 
-- [ ] **M1 — LSB replacement is detectable by standard steganalysis**
+- [x] **M1 — LSB replacement is detectable by standard steganalysis**
   - **Where:** `stego.go:123` and `stego.go:153`
     (`pix[off] = pix[off]&^1 | bit`).
   - **Why:** LSB *replacement* produces pairs-of-values artifacts detectable
@@ -89,7 +93,7 @@ Scope reviewed: `lib/crypto.go`, `lib/stego.go`, `lib/image.go`,
     PoV detectors. (Full undetectability needs adaptive/matrix embedding —
     out of scope; note it.)
 
-- [ ] **M2 — Destructive, non-atomic file writes; clobbers input/existing files**
+- [x] **M2 — Destructive, non-atomic file writes; clobbers input/existing files**
   - **Where:** `image.go:48-59` `SaveImage` (`os.Create` truncates in place);
     `main.go:170` reveal `-out` (`os.WriteFile`).
   - **Why:** A failure mid-encode leaves a truncated/corrupted output.
@@ -100,7 +104,7 @@ Scope reviewed: `lib/crypto.go`, `lib/stego.go`, `lib/image.go`,
     refuse `-in == -out`. Apply the same temp+rename with mode `0600` to
     reveal `-out`.
 
-- [ ] **M3 — No upper bound / overflow guard on image dimensions**
+- [x] **M3 — No upper bound / overflow guard on image dimensions**
   - **Where:** `stego.go:30`, `stego.go:57`, `stego.go:85`
     (`Dx()*Dy()*channelsPerPixel`).
   - **Why:** Related to H1 — even after fixing allocation, unbounded
@@ -113,13 +117,13 @@ Scope reviewed: `lib/crypto.go`, `lib/stego.go`, `lib/image.go`,
 
 ## LOW / HARDENING
 
-- [ ] **L1 — AEAD associated data unused**
+- [x] **L1 — AEAD associated data unused**
   - **Where:** `crypto.go:88`, `crypto.go:102` (`Seal`/`Open(..., nil)`).
   - **Fix:** Pass the versioned header + salt (optionally the length) as AAD,
     so header/salt tampering surfaces as an authentication failure and the
     format version is cryptographically bound to the ciphertext.
 
-- [ ] **L2 — `-text-file` trailing-whitespace handling can silently corrupt a seed**
+- [x] **L2 — `-text-file` trailing-whitespace handling can silently corrupt a seed**
   - **Where:** `main.go:197` `bytes.TrimRight(data, "\n")` strips only `\n`; a
     CRLF file leaves a trailing `\r` inside the secret; intentional trailing
     spaces are altered.
@@ -127,12 +131,12 @@ Scope reviewed: `lib/crypto.go`, `lib/stego.go`, `lib/image.go`,
     newline including `\r\n`, preserve everything else); optionally warn on
     ambiguous trailing whitespace.
 
-- [ ] **L3 — `-text` flag exposes the secret in shell history / process list**
+- [x] **L3 — `-text` flag exposes the secret in shell history / process list**
   - **Where:** `main.go:58`.
   - **Fix:** For a wallet tool, remove it or gate it behind `-unsafe-text` /
     a build tag; keep `-text-file` and stdin as the supported paths.
 
-- [ ] **L4 — Seed confirmation uses a non-constant-time compare**
+- [x] **L4 — Seed confirmation uses a non-constant-time compare**
   - **Where:** `main.go:224` `bytes.Equal`. Low risk (local, same process),
     but use `crypto/subtle.ConstantTimeCompare` for posture consistency.
 
