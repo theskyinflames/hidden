@@ -18,6 +18,12 @@ const (
 
 	lengthFieldSize = 4 // bytes; uint32 BE ciphertext length
 	nonceFieldSize  = chacha20poly1305.NonceSizeX
+
+	// fixedRegionBytes is the seed-independent region at the start of the
+	// image holding the cleartext header then the salt, read without any key.
+	// The permKey-permuted payload begins after it.
+	fixedRegionBytes = HeaderSize + SaltSize
+	fixedRegionBits  = fixedRegionBytes * 8
 )
 
 // ErrCapacity is returned when the carrier image is too small to hold the
@@ -34,7 +40,7 @@ func totalSlots(b image.Rectangle) int64 {
 // Capacity returns the maximum ciphertext size, in bytes, that Embed can
 // hide inside img given its dimensions.
 func Capacity(img *image.NRGBA) int {
-	reservedBits := int64(SaltSize*8 + (lengthFieldSize+nonceFieldSize)*8)
+	reservedBits := int64(fixedRegionBits + (lengthFieldSize+nonceFieldSize)*8)
 	availBits := totalSlots(img.Bounds()) - reservedBits
 	if availBits <= 0 {
 		return 0
@@ -42,12 +48,13 @@ func Capacity(img *image.NRGBA) int {
 	return int(availBits / 8)
 }
 
-// Embed writes salt at a fixed, seed-independent location and the
-// (length‖nonce‖ciphertext) payload at a permKey-derived pseudo-random
-// location. Without permKey, an observer can tell an image came from this
-// tool (the salt is always in the same spot) but not where the secret
-// itself is scattered.
-func Embed(img *image.NRGBA, salt, permKey, nonce, ciphertext []byte) error {
+// Embed writes the versioned header and salt at a fixed, seed-independent
+// location and the (length‖nonce‖ciphertext) payload at a permKey-derived
+// pseudo-random location. Without permKey, an observer can tell an image came
+// from this tool (the header and salt are always in the same spot) but not
+// where the secret itself is scattered. permKey must have been derived with
+// hdr.Params so reveal reproduces the same permutation.
+func Embed(img *image.NRGBA, hdr Header, salt, permKey, nonce, ciphertext []byte) error {
 	if len(salt) != SaltSize {
 		return fmt.Errorf("salt must be %d bytes", SaltSize)
 	}
@@ -58,9 +65,16 @@ func Embed(img *image.NRGBA, salt, permKey, nonce, ciphertext []byte) error {
 		return ErrCapacity
 	}
 
-	embedSequential(img.Pix, salt)
+	headerBytes, err := hdr.MarshalBinary()
+	if err != nil {
+		return err
+	}
+	fixed := make([]byte, 0, fixedRegionBytes)
+	fixed = append(fixed, headerBytes...)
+	fixed = append(fixed, salt...)
+	embedSequential(img.Pix, fixed)
 
-	stream, err := newSlotStream(permKey, totalSlots(img.Bounds()), SaltSize*8)
+	stream, err := newSlotStream(permKey, totalSlots(img.Bounds()), fixedRegionBits)
 	if err != nil {
 		return err
 	}
@@ -76,17 +90,28 @@ func Embed(img *image.NRGBA, salt, permKey, nonce, ciphertext []byte) error {
 	return nil
 }
 
-// ExtractSalt reads the salt from its fixed location. It requires no key,
-// since the salt itself is not secret.
-func ExtractSalt(img *image.NRGBA) []byte {
-	return extractSequential(img.Pix, SaltSize)
+// ExtractHeaderAndSalt reads the versioned header and salt from their fixed
+// location. It requires no key: neither is secret. It returns ErrUnknownFormat
+// if the image is too small to hold the fixed region or lacks the header
+// magic, and ErrUnsupportedVersion for a header this build can't decode. The
+// returned params must be passed to DeriveKeys so reveal matches hide.
+func ExtractHeaderAndSalt(img *image.NRGBA) (Header, []byte, error) {
+	if totalSlots(img.Bounds()) < fixedRegionBits {
+		return Header{}, nil, ErrUnknownFormat
+	}
+	fixed := extractSequential(img.Pix, fixedRegionBytes)
+	hdr, err := ParseHeader(fixed[:HeaderSize])
+	if err != nil {
+		return Header{}, nil, err
+	}
+	return hdr, fixed[HeaderSize:], nil
 }
 
 // ExtractPayload reads the nonce and ciphertext hidden at the permKey-derived
-// location. permKey must come from DeriveKeys using the salt ExtractSalt
-// returned.
+// location. permKey must come from DeriveKeys using the salt and params
+// ExtractHeaderAndSalt returned.
 func ExtractPayload(img *image.NRGBA, permKey []byte) (nonce, ciphertext []byte, err error) {
-	stream, err := newSlotStream(permKey, totalSlots(img.Bounds()), SaltSize*8)
+	stream, err := newSlotStream(permKey, totalSlots(img.Bounds()), fixedRegionBits)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -19,18 +19,22 @@ func hide(t *testing.T, img *image.NRGBA, seed string, secret []byte) *image.NRG
 	t.Helper()
 	salt, err := lib.GenerateSalt()
 	require.NoError(t, err)
-	encKey, permKey, err := lib.DeriveKeys(seed, salt)
+	header := lib.DefaultHeader()
+	encKey, permKey, err := lib.DeriveKeys(seed, salt, header.Params)
 	require.NoError(t, err)
 	nonce, ciphertext, err := lib.Encrypt(encKey, secret)
 	require.NoError(t, err)
-	require.NoError(t, lib.Embed(img, salt, permKey, nonce, ciphertext))
+	require.NoError(t, lib.Embed(img, header, salt, permKey, nonce, ciphertext))
 	return img
 }
 
 // reveal is the same sequence cmd/hidden's "reveal" subcommand runs.
 func reveal(seed string, img *image.NRGBA) ([]byte, error) {
-	salt := lib.ExtractSalt(img)
-	encKey, permKey, err := lib.DeriveKeys(seed, salt)
+	header, salt, err := lib.ExtractHeaderAndSalt(img)
+	if err != nil {
+		return nil, err
+	}
+	encKey, permKey, err := lib.DeriveKeys(seed, salt, header.Params)
 	if err != nil {
 		return nil, err
 	}
