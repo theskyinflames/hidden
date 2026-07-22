@@ -4,7 +4,7 @@
 package main
 
 import (
-	"bytes"
+	"crypto/subtle"
 	"errors"
 	"flag"
 	"fmt"
@@ -367,7 +367,7 @@ func promptSeed(confirm bool) ([]byte, error) {
 			return nil, fmt.Errorf("read seed confirmation: %w", err)
 		}
 		defer lib.Wipe(confirmation)
-		if !bytes.Equal(seed, confirmation) {
+		if subtle.ConstantTimeCompare(seed, confirmation) != 1 {
 			lib.Wipe(seed)
 			return nil, errors.New("seeds do not match")
 		}
