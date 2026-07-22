@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"time"
 
 	"golang.org/x/term"
 
@@ -45,10 +46,16 @@ func printUsage() {
 
 Usage:
   hidden hide    -in <image> -out <image.png> (-text <secret> | -text-file <path>)
+                 [-argon-memory MiB] [-argon-time N] [-argon-threads N]
   hidden reveal  -in <image.png> [-out <path>]
 
 The seed (passphrase) is always entered interactively and never accepted as
-a flag or environment variable, so it never ends up in shell history.`)
+a flag or environment variable, so it never ends up in shell history.
+
+The Argon2id parameters used by hide are stored in the image, so reveal needs
+no flags — it always derives keys with the params the image was made with.
+Raise -argon-memory/-argon-time for a stronger key (hide prints how long
+derivation took, so you can tune it to your hardware).`)
 }
 
 func runHide(args []string) int {
@@ -57,12 +64,23 @@ func runHide(args []string) int {
 	out := fs.String("out", "", "output PNG path")
 	text := fs.String("text", "", "secret text (visible in shell history/process list; prefer -text-file)")
 	textFile := fs.String("text-file", "", "path to a file containing the secret text")
+
+	def := lib.DefaultKDFParams()
+	argonMemMiB := fs.Uint("argon-memory", uint(def.Memory)/1024, "Argon2id memory in MiB")
+	argonTime := fs.Uint("argon-time", uint(def.Time), "Argon2id passes (higher = slower, stronger)")
+	argonThreads := fs.Uint("argon-threads", uint(def.Threads), "Argon2id parallelism (lanes)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if *in == "" || *out == "" {
 		fmt.Fprintln(os.Stderr, "ERROR: -in and -out are required")
 		fs.Usage()
+		return 2
+	}
+
+	params, err := argonParamsFromFlags(*argonMemMiB, *argonTime, *argonThreads)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 2
 	}
 
@@ -94,11 +112,15 @@ func runHide(args []string) int {
 		return 1
 	}
 	header := lib.DefaultHeader()
+	header.Params = params
+	start := time.Now()
 	encKey, permKey, err := lib.DeriveKeys(seed, salt, header.Params)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 1
 	}
+	fmt.Fprintf(os.Stderr, "key derivation took %s (argon2id memory=%d MiB time=%d threads=%d)\n",
+		time.Since(start).Round(time.Millisecond), params.Memory/1024, params.Time, params.Threads)
 	nonce, ciphertext, err := lib.Encrypt(encKey, secret)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
@@ -186,6 +208,34 @@ func runReveal(args []string) int {
 	}
 	fmt.Println()
 	return 0
+}
+
+// maxArgonMemoryMiB caps -argon-memory so the MiB→KiB conversion can't
+// overflow uint32 and a typo can't demand an absurd allocation. 4 GiB is far
+// beyond any sensible interactive setting.
+const maxArgonMemoryMiB = 4096
+
+// argonParamsFromFlags turns the user-facing -argon-* flags (memory in MiB,
+// threads as a small count) into validated lib.KDFParams (memory in KiB). It
+// bounds-checks before conversion so bad input yields a clear error rather
+// than an overflow or a downstream panic.
+func argonParamsFromFlags(memMiB, timePasses, threads uint) (lib.KDFParams, error) {
+	if memMiB < 1 || memMiB > maxArgonMemoryMiB {
+		return lib.KDFParams{}, fmt.Errorf("-argon-memory must be between 1 and %d MiB, got %d", maxArgonMemoryMiB, memMiB)
+	}
+	if threads < 1 || threads > 255 {
+		return lib.KDFParams{}, fmt.Errorf("-argon-threads must be between 1 and 255, got %d", threads)
+	}
+	params := lib.KDFParams{
+		Time:    uint32(timePasses),
+		Memory:  uint32(memMiB) * 1024,
+		Threads: uint8(threads),
+		KeyLen:  lib.DefaultKDFParams().KeyLen,
+	}
+	if err := params.Validate(); err != nil {
+		return lib.KDFParams{}, err
+	}
+	return params, nil
 }
 
 func readSecretText(text, textFile string) ([]byte, error) {
