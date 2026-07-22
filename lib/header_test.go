@@ -75,7 +75,7 @@ func TestRevealUsesStoredKDFParams(t *testing.T) {
 	header.Params = fastKDFParams()
 	header.Params.Time = 2 // distinct from both the default (3) and fastKDFParams (1)
 
-	encKey, permKey, err := lib.DeriveKeys("stored-params seed", salt, header.Params)
+	encKey, permKey, err := lib.DeriveKeys([]byte("stored-params seed"), salt, header.Params)
 	require.NoError(t, err)
 	nonce, ciphertext, err := lib.Encrypt(encKey, []byte("recovered via stored params"))
 	require.NoError(t, err)
@@ -85,7 +85,7 @@ func TestRevealUsesStoredKDFParams(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, uint32(2), gotHeader.Params.Time)
 
-	gotEncKey, gotPermKey, err := lib.DeriveKeys("stored-params seed", gotSalt, gotHeader.Params)
+	gotEncKey, gotPermKey, err := lib.DeriveKeys([]byte("stored-params seed"), gotSalt, gotHeader.Params)
 	require.NoError(t, err)
 	gotNonce, gotCiphertext, err := lib.ExtractPayload(img, gotPermKey)
 	require.NoError(t, err)

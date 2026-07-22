@@ -94,3 +94,8 @@ shell history).
   them to your hardware is manual: `hide` prints the derivation time, and you
   raise `-argon-memory` / `-argon-time` until it's as slow as you can tolerate.
   There's no automatic calibration.
+- The seed, derived keys, and plaintext secret are held in `[]byte` and wiped
+  after use, but this is best-effort: Go's GC can copy values around the heap,
+  there's no `mlock` yet (so secrets may hit swap), and the runtime gives no
+  volatile-write guarantee. It shrinks the exposure window rather than
+  eliminating it.
