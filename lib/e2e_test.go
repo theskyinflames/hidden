@@ -23,7 +23,9 @@ func hide(t *testing.T, img *image.NRGBA, seed string, secret []byte) *image.NRG
 	header.Params = fastKDFParams() // keep the round-trip fast; params are stored in the header regardless
 	encKey, permKey, err := lib.DeriveKeys([]byte(seed), salt, header.Params)
 	require.NoError(t, err)
-	nonce, ciphertext, err := lib.Encrypt(encKey, secret)
+	aad, err := lib.AssociatedData(header, salt)
+	require.NoError(t, err)
+	nonce, ciphertext, err := lib.Encrypt(encKey, secret, aad)
 	require.NoError(t, err)
 	require.NoError(t, lib.Embed(img, header, salt, permKey, nonce, ciphertext))
 	return img
@@ -43,7 +45,11 @@ func reveal(seed string, img *image.NRGBA) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return lib.Decrypt(encKey, nonce, ciphertext)
+	aad, err := lib.AssociatedData(header, salt)
+	if err != nil {
+		return nil, err
+	}
+	return lib.Decrypt(encKey, nonce, ciphertext, aad)
 }
 
 func TestRealCryptoHideRevealRoundTrip(t *testing.T) {

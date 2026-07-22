@@ -134,7 +134,12 @@ func runHide(args []string) int {
 	defer lib.Wipe(permKey)
 	fmt.Fprintf(os.Stderr, "key derivation took %s (argon2id memory=%d MiB time=%d threads=%d)\n",
 		time.Since(start).Round(time.Millisecond), params.Memory/1024, params.Time, params.Threads)
-	nonce, ciphertext, err := lib.Encrypt(encKey, secret)
+	aad, err := lib.AssociatedData(header, salt)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
+		return 1
+	}
+	nonce, ciphertext, err := lib.Encrypt(encKey, secret, aad)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 1
@@ -210,7 +215,12 @@ func runReveal(args []string) int {
 		return 1
 	}
 
-	plaintext, err := lib.Decrypt(encKey, nonce, ciphertext)
+	aad, err := lib.AssociatedData(header, salt)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
+		return 1
+	}
+	plaintext, err := lib.Decrypt(encKey, nonce, ciphertext, aad)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 1

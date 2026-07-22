@@ -165,7 +165,12 @@ func DeriveKeys(passphrase, salt []byte, p KDFParams) (encKey, permKey []byte, e
 // Encrypt seals plaintext under encKey using XChaCha20-Poly1305. The
 // 192-bit random nonce makes nonce collisions practically impossible even
 // across many encryptions with the same key, unlike AES-GCM's 96-bit nonce.
-func Encrypt(encKey, plaintext []byte) (nonce, ciphertext []byte, err error) {
+//
+// associatedData is authenticated but not encrypted: pass the image's header
+// and salt (see AssociatedData) so tampering with the stored format version or
+// KDF params surfaces as an authentication failure on Decrypt. Decrypt must be
+// given byte-identical associatedData.
+func Encrypt(encKey, plaintext, associatedData []byte) (nonce, ciphertext []byte, err error) {
 	aead, err := chacha20poly1305.NewX(encKey)
 	if err != nil {
 		return nil, nil, fmt.Errorf("init aead: %w", err)
@@ -180,12 +185,16 @@ func Encrypt(encKey, plaintext []byte) (nonce, ciphertext []byte, err error) {
 	// sealed so the secret doesn't linger in a second heap allocation.
 	padded := pad(plaintext)
 	defer Wipe(padded)
-	ciphertext = aead.Seal(nil, nonce, padded, nil)
+	ciphertext = aead.Seal(nil, nonce, padded, associatedData)
 	return nonce, ciphertext, nil
 }
 
-// Decrypt opens a ciphertext previously produced by Encrypt.
-func Decrypt(encKey, nonce, ciphertext []byte) ([]byte, error) {
+// Decrypt opens a ciphertext previously produced by Encrypt. associatedData
+// must be byte-identical to what Encrypt was given, or authentication fails
+// with ErrWrongSeed — the same error as a wrong key or corrupted ciphertext,
+// so a tampered header, wrong seed, and bit-rot are indistinguishable to an
+// attacker.
+func Decrypt(encKey, nonce, ciphertext, associatedData []byte) ([]byte, error) {
 	aead, err := chacha20poly1305.NewX(encKey)
 	if err != nil {
 		return nil, fmt.Errorf("init aead: %w", err)
@@ -194,7 +203,7 @@ func Decrypt(encKey, nonce, ciphertext []byte) ([]byte, error) {
 		return nil, ErrWrongSeed
 	}
 
-	padded, err := aead.Open(nil, nonce, ciphertext, nil)
+	padded, err := aead.Open(nil, nonce, ciphertext, associatedData)
 	if err != nil {
 		return nil, ErrWrongSeed
 	}
