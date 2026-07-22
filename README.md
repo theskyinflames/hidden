@@ -84,9 +84,10 @@ hidden reveal -in secret.png
 
 The seed is always typed interactively (masked, confirmed twice on `hide`)
 — it's never accepted as a flag or environment variable, so it can't leak
-into shell history or `ps` output. Secret text can come from `-text-file`
-or, for quick testing only, `-text` (flagged in `--help` as visible in
-shell history).
+into shell history or `ps` output. The secret comes from `-text-file`. There's
+also an inline `-text` flag for quick testing, but because it leaks the secret
+into shell history and the process list it's refused unless you also pass
+`-unsafe-text`.
 
 Output is written atomically (temp file + rename), so a failure mid-write
 never truncates or corrupts the destination. `hidden` refuses to write over
