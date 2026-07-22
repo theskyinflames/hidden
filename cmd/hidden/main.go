@@ -93,7 +93,8 @@ func runHide(args []string) int {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 1
 	}
-	encKey, permKey, err := lib.DeriveKeys(seed, salt)
+	header := lib.DefaultHeader()
+	encKey, permKey, err := lib.DeriveKeys(seed, salt, header.Params)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 1
@@ -104,7 +105,7 @@ func runHide(args []string) int {
 		return 1
 	}
 
-	if err := lib.Embed(img, salt, permKey, nonce, ciphertext); err != nil {
+	if err := lib.Embed(img, header, salt, permKey, nonce, ciphertext); err != nil {
 		if errors.Is(err, lib.ErrCapacity) {
 			fmt.Fprintf(os.Stderr, "ERROR: carrier image is too small for this secret (max %d bytes at this resolution); use a larger image\n", lib.Capacity(img))
 			return 1
@@ -147,8 +148,12 @@ func runReveal(args []string) int {
 		return 1
 	}
 
-	salt := lib.ExtractSalt(img)
-	encKey, permKey, err := lib.DeriveKeys(seed, salt)
+	header, salt, err := lib.ExtractHeaderAndSalt(img)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
+		return 1
+	}
+	encKey, permKey, err := lib.DeriveKeys(seed, salt, header.Params)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 1

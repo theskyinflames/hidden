@@ -19,13 +19,43 @@ const SaltSize = 16
 
 // Argon2id parameters: RFC 9106's second recommended option (time=3,
 // memory=64 MiB, threads=4), used when 2 GiB of memory isn't assumed
-// available.
+// available. These are the current defaults; the exact params used for an
+// image are persisted in its header (see Header) so changing them here never
+// makes an existing image undecodable.
 const (
 	argon2Time    = 3
 	argon2Memory  = 64 * 1024
 	argon2Threads = 4
 	argon2KeyLen  = 32
 )
+
+// KDFID identifies which key-derivation function produced an image's keys, so
+// the scheme can evolve without silently breaking old images.
+type KDFID uint8
+
+// KDFArgon2id is the only KDF this version supports.
+const KDFArgon2id KDFID = 1
+
+// KDFParams captures the key-derivation parameters needed to reproduce the
+// keys for an image. They are stored in the image header (see Header), so a
+// future change to DefaultKDFParams doesn't make previously created images
+// undecodable — reveal derives keys with the params the image was made with.
+type KDFParams struct {
+	Time    uint32 // Argon2 passes
+	Memory  uint32 // Argon2 memory in KiB
+	Threads uint8  // Argon2 lanes
+	KeyLen  uint32 // derived key length in bytes
+}
+
+// DefaultKDFParams returns the current default Argon2id parameters.
+func DefaultKDFParams() KDFParams {
+	return KDFParams{
+		Time:    argon2Time,
+		Memory:  argon2Memory,
+		Threads: argon2Threads,
+		KeyLen:  argon2KeyLen,
+	}
+}
 
 // paddingBlock is the size plaintext is padded to before encryption, so the
 // ciphertext length doesn't directly reveal the secret's exact length.
@@ -50,15 +80,21 @@ func GenerateSalt() ([]byte, error) {
 }
 
 // DeriveKeys expands a passphrase and salt into two independent 32-byte
-// keys via Argon2id followed by HKDF: encKey for the AEAD that protects the
-// secret, and permKey for the pixel-order permutation that hides where the
-// secret lives in the carrier image. Keeping them independent means
-// recovering one gives no advantage in recovering the other.
-func DeriveKeys(passphrase string, salt []byte) (encKey, permKey []byte, err error) {
+// keys via Argon2id (with the given params) followed by HKDF: encKey for the
+// AEAD that protects the secret, and permKey for the pixel-order permutation
+// that hides where the secret lives in the carrier image. Keeping them
+// independent means recovering one gives no advantage in recovering the other.
+//
+// The same params must be used to derive keys for reveal as were used for
+// hide; they are persisted in the image header for exactly this reason.
+func DeriveKeys(passphrase string, salt []byte, p KDFParams) (encKey, permKey []byte, err error) {
 	if len(salt) != SaltSize {
 		return nil, nil, fmt.Errorf("salt must be %d bytes", SaltSize)
 	}
-	masterKey := argon2.IDKey([]byte(passphrase), salt, argon2Time, argon2Memory, argon2Threads, argon2KeyLen)
+	if p.Time == 0 || p.Memory == 0 || p.Threads == 0 || p.KeyLen == 0 {
+		return nil, nil, fmt.Errorf("invalid KDF params: %+v", p)
+	}
+	masterKey := argon2.IDKey([]byte(passphrase), salt, p.Time, p.Memory, p.Threads, p.KeyLen)
 
 	encKey = make([]byte, 32)
 	if _, err = io.ReadFull(hkdf.New(sha256.New, masterKey, nil, hkdfInfoEncKey), encKey); err != nil {

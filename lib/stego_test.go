@@ -29,7 +29,7 @@ func testKeys(t *testing.T, seed string) (encKey, permKey, salt []byte) {
 	t.Helper()
 	salt, err := lib.GenerateSalt()
 	require.NoError(t, err)
-	encKey, permKey, err = lib.DeriveKeys(seed, salt)
+	encKey, permKey, err = lib.DeriveKeys(seed, salt, lib.DefaultKDFParams())
 	require.NoError(t, err)
 	return encKey, permKey, salt
 }
@@ -45,9 +45,11 @@ func TestEmbedExtractRoundTrip(t *testing.T) {
 	}
 	ciphertext := []byte("this stands in for an encrypted payload of arbitrary bytes")
 
-	require.NoError(t, lib.Embed(img, salt, permKey, nonce, ciphertext))
+	require.NoError(t, lib.Embed(img, lib.DefaultHeader(), salt, permKey, nonce, ciphertext))
 
-	gotSalt := lib.ExtractSalt(img)
+	gotHeader, gotSalt, err := lib.ExtractHeaderAndSalt(img)
+	require.NoError(t, err)
+	require.Equal(t, lib.DefaultHeader(), gotHeader)
 	require.Equal(t, salt, gotSalt)
 
 	gotNonce, gotCiphertext, err := lib.ExtractPayload(img, permKey)
@@ -64,7 +66,7 @@ func TestEmbedCapacityExceededReturnsError(t *testing.T) {
 	nonce := make([]byte, 24)
 	ciphertext := []byte("way too big for this tiny image")
 
-	err := lib.Embed(img, salt, permKey, nonce, ciphertext)
+	err := lib.Embed(img, lib.DefaultHeader(), salt, permKey, nonce, ciphertext)
 	require.ErrorIs(t, err, lib.ErrCapacity)
 }
 
@@ -84,16 +86,16 @@ func TestEmbedDifferentPermKeysScatterDifferently(t *testing.T) {
 	imgB := newTestImage(64, 64)
 	salt, err := lib.GenerateSalt()
 	require.NoError(t, err)
-	_, permKeyA, err := lib.DeriveKeys("seed A", salt)
+	_, permKeyA, err := lib.DeriveKeys("seed A", salt, lib.DefaultKDFParams())
 	require.NoError(t, err)
-	_, permKeyB, err := lib.DeriveKeys("seed B", salt)
+	_, permKeyB, err := lib.DeriveKeys("seed B", salt, lib.DefaultKDFParams())
 	require.NoError(t, err)
 
 	nonce := make([]byte, 24)
 	ciphertext := []byte("identical payload, different seeds")
 
-	require.NoError(t, lib.Embed(imgA, salt, permKeyA, nonce, ciphertext))
-	require.NoError(t, lib.Embed(imgB, salt, permKeyB, nonce, ciphertext))
+	require.NoError(t, lib.Embed(imgA, lib.DefaultHeader(), salt, permKeyA, nonce, ciphertext))
+	require.NoError(t, lib.Embed(imgB, lib.DefaultHeader(), salt, permKeyB, nonce, ciphertext))
 
 	require.NotEqual(t, imgA.Pix, imgB.Pix)
 	require.NotEqual(t, base.Pix, imgA.Pix)

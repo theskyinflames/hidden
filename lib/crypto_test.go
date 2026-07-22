@@ -24,7 +24,7 @@ func TestEncryptDecryptRoundTrip(t *testing.T) {
 
 			salt, err := lib.GenerateSalt()
 			require.NoError(t, err)
-			encKey, _, err := lib.DeriveKeys("correct horse battery staple", salt)
+			encKey, _, err := lib.DeriveKeys("correct horse battery staple", salt, lib.DefaultKDFParams())
 			require.NoError(t, err)
 
 			nonce, ciphertext, err := lib.Encrypt(encKey, tc.plaintext)
@@ -42,13 +42,13 @@ func TestDecryptWrongKeyFails(t *testing.T) {
 
 	salt, err := lib.GenerateSalt()
 	require.NoError(t, err)
-	encKey, _, err := lib.DeriveKeys("right seed", salt)
+	encKey, _, err := lib.DeriveKeys("right seed", salt, lib.DefaultKDFParams())
 	require.NoError(t, err)
 
 	nonce, ciphertext, err := lib.Encrypt(encKey, []byte("top secret"))
 	require.NoError(t, err)
 
-	wrongKey, _, err := lib.DeriveKeys("wrong seed", salt)
+	wrongKey, _, err := lib.DeriveKeys("wrong seed", salt, lib.DefaultKDFParams())
 	require.NoError(t, err)
 
 	_, err = lib.Decrypt(wrongKey, nonce, ciphertext)
@@ -63,9 +63,9 @@ func TestDeriveKeysAreSaltDependent(t *testing.T) {
 	saltB, err := lib.GenerateSalt()
 	require.NoError(t, err)
 
-	encKeyA, permKeyA, err := lib.DeriveKeys("same seed", saltA)
+	encKeyA, permKeyA, err := lib.DeriveKeys("same seed", saltA, lib.DefaultKDFParams())
 	require.NoError(t, err)
-	encKeyB, permKeyB, err := lib.DeriveKeys("same seed", saltB)
+	encKeyB, permKeyB, err := lib.DeriveKeys("same seed", saltB, lib.DefaultKDFParams())
 	require.NoError(t, err)
 
 	require.NotEqual(t, encKeyA, encKeyB)
@@ -79,9 +79,9 @@ func TestDeriveKeysDeterministic(t *testing.T) {
 	salt, err := lib.GenerateSalt()
 	require.NoError(t, err)
 
-	encKey1, permKey1, err := lib.DeriveKeys("stable seed", salt)
+	encKey1, permKey1, err := lib.DeriveKeys("stable seed", salt, lib.DefaultKDFParams())
 	require.NoError(t, err)
-	encKey2, permKey2, err := lib.DeriveKeys("stable seed", salt)
+	encKey2, permKey2, err := lib.DeriveKeys("stable seed", salt, lib.DefaultKDFParams())
 	require.NoError(t, err)
 
 	require.Equal(t, encKey1, encKey2)
