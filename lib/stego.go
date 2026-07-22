@@ -1,11 +1,13 @@
 package lib
 
 import (
+	crand "crypto/rand"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
 	"math"
+	"math/rand/v2"
 
 	"golang.org/x/crypto/chacha20"
 	"golang.org/x/crypto/chacha20poly1305"
@@ -69,10 +71,16 @@ func Embed(img *image.NRGBA, hdr Header, salt, permKey, nonce, ciphertext []byte
 	if err != nil {
 		return err
 	}
+
+	signer, err := newLSBSigner()
+	if err != nil {
+		return err
+	}
+
 	fixed := make([]byte, 0, fixedRegionBytes)
 	fixed = append(fixed, headerBytes...)
 	fixed = append(fixed, salt...)
-	embedSequential(img.Pix, fixed)
+	embedSequential(img.Pix, fixed, signer)
 
 	stream, err := newSlotStream(permKey, totalSlots(img.Bounds()), fixedRegionBits)
 	if err != nil {
@@ -83,7 +91,7 @@ func Embed(img *image.NRGBA, hdr Header, salt, permKey, nonce, ciphertext []byte
 	binary.BigEndian.PutUint32(lengthBytes, uint32(len(ciphertext)))
 
 	for _, chunk := range [][]byte{lengthBytes, nonce, ciphertext} {
-		if err := embedPermuted(img.Pix, stream, chunk); err != nil {
+		if err := embedPermuted(img.Pix, stream, chunk, signer); err != nil {
 			return err
 		}
 	}
@@ -142,13 +150,49 @@ func slotOffset(slot int) int {
 	return slot/channelsPerPixel*4 + slot%channelsPerPixel
 }
 
-func embedSequential(pix, data []byte) {
+// newLSBSigner returns a PRNG that decides the ±1 direction for LSB matching.
+// It is deliberately independent of the permutation keystream: extraction only
+// reads the low bit and never needs to reproduce the direction, so a fresh
+// per-hide seed is both sufficient and avoids desynchronising the slot
+// sequence. It carries no payload, so a non-cryptographic PRNG seeded from
+// crypto/rand is enough.
+func newLSBSigner() (*rand.Rand, error) {
+	var seed [32]byte
+	if _, err := crand.Read(seed[:]); err != nil {
+		return nil, fmt.Errorf("seed lsb signer: %w", err)
+	}
+	return rand.New(rand.NewChaCha8(seed)), nil
+}
+
+// matchLSB forces the low bit of pix[off] to bit using LSB *matching* rather
+// than LSB *replacement*: if the low bit already equals bit, nothing changes;
+// otherwise the channel value is nudged by ±1 (direction chosen by signer,
+// forced inward at the 0/255 boundaries). Since v and v±1 differ in parity,
+// this always lands the low bit on bit while, unlike replacement, not pinning
+// even/odd values into fixed pairs — which is what defeats chi-square / RS /
+// sample-pair (PoV) steganalysis. The visible change stays within ±1.
+func matchLSB(pix []byte, off int, bit byte, signer *rand.Rand) {
+	if pix[off]&1 == bit {
+		return
+	}
+	switch v := pix[off]; {
+	case v == 0:
+		pix[off] = 1
+	case v == 255:
+		pix[off] = 254
+	case signer.Uint64()&1 == 0:
+		pix[off] = v + 1
+	default:
+		pix[off] = v - 1
+	}
+}
+
+func embedSequential(pix, data []byte, signer *rand.Rand) {
 	slot := 0
 	for _, bt := range data {
 		for i := 7; i >= 0; i-- {
 			bit := (bt >> uint(i)) & 1
-			off := slotOffset(slot)
-			pix[off] = pix[off]&^1 | bit
+			matchLSB(pix, slotOffset(slot), bit, signer)
 			slot++
 		}
 	}
@@ -169,7 +213,7 @@ func extractSequential(pix []byte, n int) []byte {
 	return out
 }
 
-func embedPermuted(pix []byte, stream *slotStream, data []byte) error {
+func embedPermuted(pix []byte, stream *slotStream, data []byte, signer *rand.Rand) error {
 	for _, bt := range data {
 		for i := 7; i >= 0; i-- {
 			bit := (bt >> uint(i)) & 1
@@ -177,8 +221,7 @@ func embedPermuted(pix []byte, stream *slotStream, data []byte) error {
 			if err != nil {
 				return err
 			}
-			off := slotOffset(slot)
-			pix[off] = pix[off]&^1 | bit
+			matchLSB(pix, slotOffset(slot), bit, signer)
 		}
 	}
 	return nil
