@@ -89,6 +89,7 @@ func runHide(args []string) int {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 1
 	}
+	defer lib.Wipe(secret)
 	if len(secret) == 0 {
 		fmt.Fprintln(os.Stderr, "ERROR: secret text is empty")
 		return 1
@@ -99,6 +100,7 @@ func runHide(args []string) int {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 1
 	}
+	defer lib.Wipe(seed)
 
 	img, err := lib.LoadImage(*in)
 	if err != nil {
@@ -119,6 +121,8 @@ func runHide(args []string) int {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 1
 	}
+	defer lib.Wipe(encKey)
+	defer lib.Wipe(permKey)
 	fmt.Fprintf(os.Stderr, "key derivation took %s (argon2id memory=%d MiB time=%d threads=%d)\n",
 		time.Since(start).Round(time.Millisecond), params.Memory/1024, params.Time, params.Threads)
 	nonce, ciphertext, err := lib.Encrypt(encKey, secret)
@@ -163,6 +167,7 @@ func runReveal(args []string) int {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 1
 	}
+	defer lib.Wipe(seed)
 
 	img, err := lib.LoadImage(*in)
 	if err != nil {
@@ -180,6 +185,8 @@ func runReveal(args []string) int {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 1
 	}
+	defer lib.Wipe(encKey)
+	defer lib.Wipe(permKey)
 
 	nonce, ciphertext, err := lib.ExtractPayload(img, permKey)
 	if err != nil {
@@ -192,6 +199,7 @@ func runReveal(args []string) int {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 1
 	}
+	defer lib.Wipe(plaintext)
 
 	if *out != "" {
 		if err := os.WriteFile(*out, plaintext, 0o600); err != nil {
@@ -258,15 +266,19 @@ func readSecretText(text, textFile string) ([]byte, error) {
 // promptSeed reads the seed from the controlling terminal with echo
 // disabled. It is always interactive: accepting it as a flag or env var
 // would leak it into shell history and the process list.
-func promptSeed(confirm bool) (string, error) {
+//
+// The seed is returned as []byte (never converted to an immutable string) so
+// the caller can lib.Wipe it after use. The confirmation copy is wiped here,
+// and the seed is wiped before any error return so it never lingers.
+func promptSeed(confirm bool) ([]byte, error) {
 	fmt.Fprint(os.Stderr, "Enter seed: ")
 	seed, err := term.ReadPassword(int(os.Stdin.Fd()))
 	fmt.Fprintln(os.Stderr)
 	if err != nil {
-		return "", fmt.Errorf("read seed: %w", err)
+		return nil, fmt.Errorf("read seed: %w", err)
 	}
 	if len(seed) == 0 {
-		return "", errors.New("seed must not be empty")
+		return nil, errors.New("seed must not be empty")
 	}
 
 	if confirm {
@@ -274,12 +286,15 @@ func promptSeed(confirm bool) (string, error) {
 		confirmation, err := term.ReadPassword(int(os.Stdin.Fd()))
 		fmt.Fprintln(os.Stderr)
 		if err != nil {
-			return "", fmt.Errorf("read seed confirmation: %w", err)
+			lib.Wipe(seed)
+			return nil, fmt.Errorf("read seed confirmation: %w", err)
 		}
+		defer lib.Wipe(confirmation)
 		if !bytes.Equal(seed, confirmation) {
-			return "", errors.New("seeds do not match")
+			lib.Wipe(seed)
+			return nil, errors.New("seeds do not match")
 		}
 	}
 
-	return string(seed), nil
+	return seed, nil
 }

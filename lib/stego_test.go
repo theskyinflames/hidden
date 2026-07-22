@@ -37,7 +37,7 @@ func testKeys(t *testing.T, seed string) (encKey, permKey, salt []byte) {
 	t.Helper()
 	salt, err := lib.GenerateSalt()
 	require.NoError(t, err)
-	encKey, permKey, err = lib.DeriveKeys(seed, salt, fastKDFParams())
+	encKey, permKey, err = lib.DeriveKeys([]byte(seed), salt, fastKDFParams())
 	require.NoError(t, err)
 	return encKey, permKey, salt
 }
@@ -94,9 +94,9 @@ func TestEmbedDifferentPermKeysScatterDifferently(t *testing.T) {
 	imgB := newTestImage(64, 64)
 	salt, err := lib.GenerateSalt()
 	require.NoError(t, err)
-	_, permKeyA, err := lib.DeriveKeys("seed A", salt, fastKDFParams())
+	_, permKeyA, err := lib.DeriveKeys([]byte("seed A"), salt, fastKDFParams())
 	require.NoError(t, err)
-	_, permKeyB, err := lib.DeriveKeys("seed B", salt, fastKDFParams())
+	_, permKeyB, err := lib.DeriveKeys([]byte("seed B"), salt, fastKDFParams())
 	require.NoError(t, err)
 
 	nonce := make([]byte, 24)
