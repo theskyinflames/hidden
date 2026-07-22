@@ -1,6 +1,7 @@
 package lib_test
 
 import (
+	"bytes"
 	"image"
 	"testing"
 
@@ -8,6 +9,17 @@ import (
 
 	"github.com/theskyinflames/hidden/lib"
 )
+
+// newUniformImage returns an NRGBA image whose R/G/B channels are all v (alpha
+// opaque). A flat mid-value carrier makes the direction of LSB changes easy to
+// observe.
+func newUniformImage(w, h int, v byte) *image.NRGBA {
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for i := 0; i+3 < len(img.Pix); i += 4 {
+		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = v, v, v, 255
+	}
+	return img
+}
 
 // newTestImage returns a deterministic, non-uniform NRGBA image so LSB
 // embedding exercises varied pixel values rather than an all-zero canvas.
@@ -64,6 +76,36 @@ func TestEmbedExtractRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, nonce, gotNonce)
 	require.Equal(t, ciphertext, gotCiphertext)
+}
+
+// TestEmbedUsesLSBMatchingNotReplacement is a steganalysis smoke check. On a
+// flat 128 carrier (low bit 0), LSB *replacement* of a 1-bit would always yield
+// 129 and never 127 — the pairs-of-values artifact chi-square/RS detectors key
+// on. LSB *matching* nudges ±1, so both 127 and 129 appear. Seeing 127 proves
+// the down direction runs, i.e. we are not doing replacement.
+func TestEmbedUsesLSBMatchingNotReplacement(t *testing.T) {
+	t.Parallel()
+
+	img := newUniformImage(96, 96, 128)
+	_, permKey, salt := testKeys(t, "steganalysis seed")
+	nonce := make([]byte, 24)
+	ciphertext := bytes.Repeat([]byte{0xA5}, 512) // many 1-bits to embed
+
+	require.NoError(t, lib.Embed(img, lib.DefaultHeader(), salt, permKey, nonce, ciphertext))
+
+	var saw127, saw129 bool
+	for i := 0; i+3 < len(img.Pix); i += 4 {
+		for c := range 3 { // R, G, B only; alpha is never touched
+			switch img.Pix[i+c] {
+			case 127:
+				saw127 = true
+			case 129:
+				saw129 = true
+			}
+		}
+	}
+	require.True(t, saw129, "expected some channels nudged up to 129")
+	require.True(t, saw127, "LSB matching should nudge some channels down to 127; replacement never would")
 }
 
 func TestEmbedCapacityExceededReturnsError(t *testing.T) {

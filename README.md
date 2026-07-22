@@ -57,9 +57,12 @@ length.
    ChaCha20-keystream-seeded shuffle. Without the seed, an observer can
    tell the image came from this tool (because of the fixed header/salt
    slot) but not where the actual secret lives in the pixel grid.
-3. Only 1 bit per R/G/B channel is touched (alpha is left alone), so a
-   typical hide flips ~1% of pixels by exactly 1 in one channel — invisible
-   to the eye, verified during development against real test images.
+3. Each carried bit lands in the low bit of one R/G/B channel (alpha is left
+   alone) using LSB *matching*: if the low bit already matches, the pixel is
+   untouched; otherwise the channel is nudged by ±1 (direction chosen at
+   random). This keeps the change within ±1 in one channel — invisible to the
+   eye — while avoiding the pairs-of-values artifact that plain LSB
+   *replacement* leaves for chi-square / sample-pair steganalysis to find.
 
 JPEG input is decoded and re-encoded fine, but the **output is always
 PNG**: JPEG's lossy compression would destroy the hidden bits, so there is
@@ -88,9 +91,10 @@ the input or any existing file unless you pass `-force`.
 
 ## Known limitations (this is a POC)
 
-- No defense against statistical steganalysis (e.g. chi-square LSB tests)
-  that could reveal *that* a PNG produced by this tool likely carries a
-  payload, only against locating or reading it without the seed.
+- LSB matching defeats the classic pairs-of-values detectors (chi-square, RS,
+  sample-pair), but not more advanced adaptive/matrix-embedding steganalysis,
+  which could still flag *that* a PNG likely carries a payload. The seed is
+  still required to locate or read it.
 - One secret per image; hiding a second overwrites the first.
 - Capacity is bounded by carrier resolution: `hidden hide` reports the max
   size and errors out cleanly if the image is too small.
