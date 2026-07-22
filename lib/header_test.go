@@ -72,7 +72,8 @@ func TestRevealUsesStoredKDFParams(t *testing.T) {
 	require.NoError(t, err)
 
 	header := lib.DefaultHeader()
-	header.Params.Time = 4 // deliberately not the default of 3
+	header.Params = fastKDFParams()
+	header.Params.Time = 2 // distinct from both the default (3) and fastKDFParams (1)
 
 	encKey, permKey, err := lib.DeriveKeys("stored-params seed", salt, header.Params)
 	require.NoError(t, err)
@@ -82,7 +83,7 @@ func TestRevealUsesStoredKDFParams(t *testing.T) {
 
 	gotHeader, gotSalt, err := lib.ExtractHeaderAndSalt(img)
 	require.NoError(t, err)
-	require.Equal(t, uint32(4), gotHeader.Params.Time)
+	require.Equal(t, uint32(2), gotHeader.Params.Time)
 
 	gotEncKey, gotPermKey, err := lib.DeriveKeys("stored-params seed", gotSalt, gotHeader.Params)
 	require.NoError(t, err)

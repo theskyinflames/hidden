@@ -28,8 +28,12 @@ length.
 ## How it works
 
 **Encryption:**
-1. Argon2id (RFC 9106, time=3, memory=64 MiB, threads=4) derives a master
-   key from your seed and a random 16-byte salt.
+1. Argon2id derives a master key from your seed and a random 16-byte salt.
+   The defaults (time=3, memory=256 MiB, threads=4) sit well above RFC 9106's
+   memory-constrained profile; `hide` can raise them with `-argon-memory` /
+   `-argon-time` / `-argon-threads` and prints how long derivation took so you
+   can tune it. The chosen parameters are stored in the image, so `reveal`
+   reproduces the key without any flags.
 2. HKDF splits the master key into two independent 32-byte keys: one for
    encryption, one for choosing where in the image to hide data. Neither
    key can be derived from the other.
@@ -86,5 +90,7 @@ shell history).
 - One secret per image; hiding a second overwrites the first.
 - Capacity is bounded by carrier resolution: `hidden hide` reports the max
   size and errors out cleanly if the image is too small.
-- Argon2id parameters are fixed; making them configurable (and tuning them
-  to the deployment hardware) would be worthwhile before any production use.
+- Argon2id parameters are configurable and persisted per image, but tuning
+  them to your hardware is manual: `hide` prints the derivation time, and you
+  raise `-argon-memory` / `-argon-time` until it's as slow as you can tolerate.
+  There's no automatic calibration.
