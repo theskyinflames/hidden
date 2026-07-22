@@ -17,16 +17,27 @@ import (
 // SaltSize is the size, in bytes, of the random salt used for key derivation.
 const SaltSize = 16
 
-// Argon2id parameters: RFC 9106's second recommended option (time=3,
-// memory=64 MiB, threads=4), used when 2 GiB of memory isn't assumed
-// available. These are the current defaults; the exact params used for an
-// image are persisted in its header (see Header) so changing them here never
-// makes an existing image undecodable.
+// Default Argon2id parameters. Derivation here is one-shot and interactive,
+// so there's a generous latency budget: 256 MiB is well above RFC 9106's
+// memory-constrained profile (64 MiB), raising brute-force resistance for a
+// high-value secret while still finishing in roughly a second on modern
+// hardware. These are only defaults — hide can override them (see the
+// -argon-* flags), and the exact params are persisted in the image header
+// (see Header) so changing them here never makes an existing image
+// undecodable.
 const (
 	argon2Time    = 3
-	argon2Memory  = 64 * 1024
+	argon2Memory  = 256 * 1024 // KiB (256 MiB)
 	argon2Threads = 4
 	argon2KeyLen  = 32
+)
+
+// Minimum key-derivation parameters. Below these Argon2id is either
+// unacceptably weak or outright invalid (it requires memory >= 8*threads
+// KiB), so DeriveKeys rejects them.
+const (
+	minArgon2Time   = 1
+	minArgon2KeyLen = 16
 )
 
 // KDFID identifies which key-derivation function produced an image's keys, so
@@ -54,6 +65,25 @@ func DefaultKDFParams() KDFParams {
 		Memory:  argon2Memory,
 		Threads: argon2Threads,
 		KeyLen:  argon2KeyLen,
+	}
+}
+
+// Validate reports whether the params are usable by Argon2id. It enforces the
+// library's own requirement that memory be at least 8*threads KiB, plus floors
+// on time and key length, so callers get a clear error instead of a panic or a
+// silently weakened key.
+func (p KDFParams) Validate() error {
+	switch {
+	case p.Time < minArgon2Time:
+		return fmt.Errorf("argon2 time must be >= %d, got %d", minArgon2Time, p.Time)
+	case p.Threads < 1:
+		return fmt.Errorf("argon2 threads must be >= 1, got %d", p.Threads)
+	case p.Memory < 8*uint32(p.Threads):
+		return fmt.Errorf("argon2 memory must be >= 8*threads (%d KiB), got %d KiB", 8*uint32(p.Threads), p.Memory)
+	case p.KeyLen < minArgon2KeyLen:
+		return fmt.Errorf("argon2 key length must be >= %d, got %d", minArgon2KeyLen, p.KeyLen)
+	default:
+		return nil
 	}
 }
 
@@ -91,8 +121,8 @@ func DeriveKeys(passphrase string, salt []byte, p KDFParams) (encKey, permKey []
 	if len(salt) != SaltSize {
 		return nil, nil, fmt.Errorf("salt must be %d bytes", SaltSize)
 	}
-	if p.Time == 0 || p.Memory == 0 || p.Threads == 0 || p.KeyLen == 0 {
-		return nil, nil, fmt.Errorf("invalid KDF params: %+v", p)
+	if err := p.Validate(); err != nil {
+		return nil, nil, fmt.Errorf("kdf params: %w", err)
 	}
 	masterKey := argon2.IDKey([]byte(passphrase), salt, p.Time, p.Memory, p.Threads, p.KeyLen)
 
