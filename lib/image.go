@@ -69,20 +69,15 @@ func decodeBounded(r io.ReadSeeker) (*image.NRGBA, error) {
 	return normalize(src), nil
 }
 
-// SaveImage writes img as a PNG file. PNG is the only supported output
+// SaveImage writes img as a PNG file, atomically: it encodes to a temp file in
+// the same directory and renames it into place, so a failure mid-encode never
+// truncates or destroys the file at path. PNG is the only supported output
 // format because it's lossless: saving as JPEG would destroy the
 // least-significant bits Embed relies on to hide data.
 func SaveImage(img *image.NRGBA, path string) error {
-	f, err := os.Create(path)
-	if err != nil {
-		return fmt.Errorf("create image: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-
-	if err := EncodeImage(img, f); err != nil {
-		return err
-	}
-	return f.Close()
+	return atomicWrite(path, 0o644, func(w io.Writer) error {
+		return EncodeImage(img, w)
+	})
 }
 
 // EncodeImage writes img to w as PNG.
