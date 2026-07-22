@@ -21,7 +21,7 @@ func hide(t *testing.T, img *image.NRGBA, seed string, secret []byte) *image.NRG
 	require.NoError(t, err)
 	header := lib.DefaultHeader()
 	header.Params = fastKDFParams() // keep the round-trip fast; params are stored in the header regardless
-	encKey, permKey, err := lib.DeriveKeys(seed, salt, header.Params)
+	encKey, permKey, err := lib.DeriveKeys([]byte(seed), salt, header.Params)
 	require.NoError(t, err)
 	nonce, ciphertext, err := lib.Encrypt(encKey, secret)
 	require.NoError(t, err)
@@ -35,7 +35,7 @@ func reveal(seed string, img *image.NRGBA) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	encKey, permKey, err := lib.DeriveKeys(seed, salt, header.Params)
+	encKey, permKey, err := lib.DeriveKeys([]byte(seed), salt, header.Params)
 	if err != nil {
 		return nil, err
 	}
