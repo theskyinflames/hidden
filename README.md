@@ -82,6 +82,10 @@ into shell history or `ps` output. Secret text can come from `-text-file`
 or, for quick testing only, `-text` (flagged in `--help` as visible in
 shell history).
 
+Output is written atomically (temp file + rename), so a failure mid-write
+never truncates or corrupts the destination. `hidden` refuses to write over
+the input or any existing file unless you pass `-force`.
+
 ## Known limitations (this is a POC)
 
 - No defense against statistical steganalysis (e.g. chi-square LSB tests)

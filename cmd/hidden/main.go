@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"golang.org/x/term"
@@ -46,8 +47,11 @@ func printUsage() {
 
 Usage:
   hidden hide    -in <image> -out <image.png> (-text <secret> | -text-file <path>)
-                 [-argon-memory MiB] [-argon-time N] [-argon-threads N]
-  hidden reveal  -in <image.png> [-out <path>]
+                 [-argon-memory MiB] [-argon-time N] [-argon-threads N] [-force]
+  hidden reveal  -in <image.png> [-out <path>] [-force]
+
+Output is written atomically and never overwrites an existing file (or the
+input) unless you pass -force.
 
 The seed (passphrase) is always entered interactively and never accepted as
 a flag or environment variable, so it never ends up in shell history.
@@ -64,6 +68,7 @@ func runHide(args []string) int {
 	out := fs.String("out", "", "output PNG path")
 	text := fs.String("text", "", "secret text (visible in shell history/process list; prefer -text-file)")
 	textFile := fs.String("text-file", "", "path to a file containing the secret text")
+	force := fs.Bool("force", false, "overwrite -out if it already exists")
 
 	def := lib.DefaultKDFParams()
 	argonMemMiB := fs.Uint("argon-memory", uint(def.Memory)/1024, "Argon2id memory in MiB")
@@ -76,6 +81,10 @@ func runHide(args []string) int {
 		fmt.Fprintln(os.Stderr, "ERROR: -in and -out are required")
 		fs.Usage()
 		return 2
+	}
+	if err := checkOutputPath(*in, *out, *force); err != nil {
+		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
+		return 1
 	}
 
 	params, err := argonParamsFromFlags(*argonMemMiB, *argonTime, *argonThreads)
@@ -153,6 +162,7 @@ func runReveal(args []string) int {
 	fs := flag.NewFlagSet("reveal", flag.ContinueOnError)
 	in := fs.String("in", "", "stego PNG image path")
 	out := fs.String("out", "", "write revealed text to this file instead of stdout")
+	force := fs.Bool("force", false, "overwrite -out if it already exists")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -160,6 +170,12 @@ func runReveal(args []string) int {
 		fmt.Fprintln(os.Stderr, "ERROR: -in is required")
 		fs.Usage()
 		return 2
+	}
+	if *out != "" {
+		if err := checkOutputPath(*in, *out, *force); err != nil {
+			fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
+			return 1
+		}
 	}
 
 	seed, err := promptSeed(false)
@@ -202,7 +218,7 @@ func runReveal(args []string) int {
 	defer lib.Wipe(plaintext)
 
 	if *out != "" {
-		if err := os.WriteFile(*out, plaintext, 0o600); err != nil {
+		if err := lib.WriteFileAtomic(*out, plaintext, 0o600); err != nil {
 			fmt.Fprintf(os.Stderr, "ERROR: write output: %s\n", err)
 			return 1
 		}
@@ -244,6 +260,40 @@ func argonParamsFromFlags(memMiB, timePasses, threads uint) (lib.KDFParams, erro
 		return lib.KDFParams{}, err
 	}
 	return params, nil
+}
+
+// checkOutputPath guards the destructive footguns around -out: it refuses to
+// write output on top of the input file (which would destroy the only carrier
+// or the stego image), and refuses to clobber any existing file unless force
+// is set. The actual write is atomic (temp + rename), so this is only about
+// intent, not integrity.
+func checkOutputPath(inPath, outPath string, force bool) error {
+	if sameFile(inPath, outPath) {
+		return fmt.Errorf("-out (%s) must differ from -in", outPath)
+	}
+	if force {
+		return nil
+	}
+	switch _, err := os.Stat(outPath); {
+	case err == nil:
+		return fmt.Errorf("%s already exists; pass -force to overwrite", outPath)
+	case errors.Is(err, os.ErrNotExist):
+		return nil
+	default:
+		return fmt.Errorf("stat output: %w", err)
+	}
+}
+
+// sameFile reports whether two paths refer to the same location, comparing
+// absolute cleaned paths. It doesn't resolve symlinks, so it's a best-effort
+// guard against the common in==out mistake rather than a security boundary.
+func sameFile(a, b string) bool {
+	absA, errA := filepath.Abs(a)
+	absB, errB := filepath.Abs(b)
+	if errA != nil || errB != nil {
+		return filepath.Clean(a) == filepath.Clean(b)
+	}
+	return absA == absB
 }
 
 func readSecretText(text, textFile string) ([]byte, error) {
