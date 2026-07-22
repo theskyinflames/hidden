@@ -2,6 +2,7 @@ package lib
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	"image/draw"
@@ -10,6 +11,17 @@ import (
 	"io"
 	"os"
 )
+
+// MaxPixels bounds the total pixel count (width×height) of a carrier image.
+// A crafted PNG/JPEG can declare enormous dimensions in its header; without a
+// bound, decoding one allocates a pixel buffer sized to those dimensions and
+// exhausts memory. 100 megapixels comfortably fits real photos (e.g. 48 MP
+// phone shots) while rejecting adversarial inputs before any large allocation.
+const MaxPixels = 100_000_000
+
+// ErrImageTooLarge is returned when a carrier's declared dimensions exceed
+// MaxPixels, or are non-positive.
+var ErrImageTooLarge = errors.New("carrier image dimensions are out of bounds")
 
 // LoadImage reads a PNG or JPEG file and returns it as an NRGBA bitmap
 // normalized to origin (0,0), ready for pixel-level manipulation.
@@ -25,17 +37,32 @@ func LoadImage(path string) (*image.NRGBA, error) {
 	}
 	defer func() { _ = f.Close() }()
 
-	src, _, err := image.Decode(f)
-	if err != nil {
-		return nil, fmt.Errorf("decode image: %w", err)
-	}
-	return normalize(src), nil
+	return decodeBounded(f)
 }
 
 // DecodeImage decodes a PNG or JPEG from raw bytes, e.g. one just produced
 // by Embed and held in memory.
 func DecodeImage(data []byte) (*image.NRGBA, error) {
-	src, _, err := image.Decode(bytes.NewReader(data))
+	return decodeBounded(bytes.NewReader(data))
+}
+
+// decodeBounded reads the image header first and rejects out-of-bounds
+// dimensions before decoding the full pixel data, so an oversized declared
+// resolution can't force a huge allocation. r is rewound between the header
+// read and the full decode.
+func decodeBounded(r io.ReadSeeker) (*image.NRGBA, error) {
+	cfg, _, err := image.DecodeConfig(r)
+	if err != nil {
+		return nil, fmt.Errorf("decode image config: %w", err)
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > MaxPixels {
+		return nil, fmt.Errorf("%w: %dx%d (limit %d pixels)", ErrImageTooLarge, cfg.Width, cfg.Height, MaxPixels)
+	}
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return nil, fmt.Errorf("rewind image: %w", err)
+	}
+
+	src, _, err := image.Decode(r)
 	if err != nil {
 		return nil, fmt.Errorf("decode image: %w", err)
 	}

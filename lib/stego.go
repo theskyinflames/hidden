@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"math"
 
 	"golang.org/x/crypto/chacha20"
 	"golang.org/x/crypto/chacha20poly1305"
@@ -23,17 +24,22 @@ const (
 // secret.
 var ErrCapacity = errors.New("carrier image is too small for this secret")
 
+// totalSlots returns the number of 1-bit carrier slots in an image of the
+// given bounds, computed in int64 so the Dx*Dy*channels product can't
+// overflow on 32-bit builds or with adversarially large declared dimensions.
+func totalSlots(b image.Rectangle) int64 {
+	return int64(b.Dx()) * int64(b.Dy()) * channelsPerPixel
+}
+
 // Capacity returns the maximum ciphertext size, in bytes, that Embed can
 // hide inside img given its dimensions.
 func Capacity(img *image.NRGBA) int {
-	b := img.Bounds()
-	totalSlots := b.Dx() * b.Dy() * channelsPerPixel
-	reservedBits := SaltSize*8 + (lengthFieldSize+nonceFieldSize)*8
-	availBits := totalSlots - reservedBits
+	reservedBits := int64(SaltSize*8 + (lengthFieldSize+nonceFieldSize)*8)
+	availBits := totalSlots(img.Bounds()) - reservedBits
 	if availBits <= 0 {
 		return 0
 	}
-	return availBits / 8
+	return int(availBits / 8)
 }
 
 // Embed writes salt at a fixed, seed-independent location and the
@@ -54,8 +60,7 @@ func Embed(img *image.NRGBA, salt, permKey, nonce, ciphertext []byte) error {
 
 	embedSequential(img.Pix, salt)
 
-	totalSlots := img.Bounds().Dx() * img.Bounds().Dy() * channelsPerPixel
-	stream, err := newSlotStream(permKey, totalSlots, SaltSize*8)
+	stream, err := newSlotStream(permKey, totalSlots(img.Bounds()), SaltSize*8)
 	if err != nil {
 		return err
 	}
@@ -81,9 +86,7 @@ func ExtractSalt(img *image.NRGBA) []byte {
 // location. permKey must come from DeriveKeys using the salt ExtractSalt
 // returned.
 func ExtractPayload(img *image.NRGBA, permKey []byte) (nonce, ciphertext []byte, err error) {
-	b := img.Bounds()
-	totalSlots := b.Dx() * b.Dy() * channelsPerPixel
-	stream, err := newSlotStream(permKey, totalSlots, SaltSize*8)
+	stream, err := newSlotStream(permKey, totalSlots(img.Bounds()), SaltSize*8)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -174,38 +177,48 @@ func extractPermuted(pix []byte, stream *slotStream, n int) ([]byte, error) {
 }
 
 // slotStream yields a deterministic, permKey-seeded, non-repeating sequence
-// of bit-slot indices in [reserved, totalSlots) via an incremental
-// Fisher-Yates shuffle: each call to next draws one more element of a
-// uniformly random permutation without materializing slots that are never
-// requested.
+// of bit-slot indices in [reserved, reserved+n) via keyed rejection sampling:
+// each call to next draws an index from the ChaCha20 keystream and re-draws on
+// a collision with an already-used slot. Memory scales with the number of
+// slots actually consumed (the payload), not with the carrier's resolution —
+// so a large carrier no longer forces a full-permutation allocation.
 type slotStream struct {
-	slots []int
-	last  int // slots[0..last] is the still-unshuffled suffix
-	rnd   *keystreamRand
+	rnd      *keystreamRand
+	reserved int
+	n        int              // count of selectable slots: totalSlots - reserved
+	used     map[int]struct{} // slots already yielded
 }
 
-func newSlotStream(permKey []byte, totalSlots, reserved int) (*slotStream, error) {
+func newSlotStream(permKey []byte, totalSlots int64, reserved int) (*slotStream, error) {
+	n := totalSlots - int64(reserved)
+	if n <= 0 {
+		return nil, ErrCapacity
+	}
+	// n indexes the keystream draw range, which is bounded by uint32.
+	// Dimensions are capped well below this by the carrier size limit, but
+	// guard here too since Embed/ExtractPayload are exported entry points.
+	if n > math.MaxUint32 {
+		return nil, ErrCapacity
+	}
 	rnd, err := newKeystreamRand(permKey)
 	if err != nil {
 		return nil, err
 	}
-	n := totalSlots - reserved
-	slots := make([]int, n)
-	for i := range slots {
-		slots[i] = reserved + i
-	}
-	return &slotStream{slots: slots, last: n - 1, rnd: rnd}, nil
+	return &slotStream{rnd: rnd, reserved: reserved, n: int(n), used: make(map[int]struct{})}, nil
 }
 
 func (s *slotStream) next() (int, error) {
-	if s.last < 0 {
+	if len(s.used) >= s.n {
 		return 0, ErrCapacity
 	}
-	j := s.rnd.intn(uint32(s.last + 1))
-	s.slots[s.last], s.slots[j] = s.slots[j], s.slots[s.last]
-	v := s.slots[s.last]
-	s.last--
-	return v, nil
+	for {
+		slot := s.reserved + int(s.rnd.intn(uint32(s.n)))
+		if _, taken := s.used[slot]; taken {
+			continue
+		}
+		s.used[slot] = struct{}{}
+		return slot, nil
+	}
 }
 
 // keystreamRand is a deterministic CSPRNG built from a ChaCha20 keystream.
