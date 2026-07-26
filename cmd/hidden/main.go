@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"crypto/subtle"
 	"errors"
 	"flag"
@@ -14,6 +15,7 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/theskyinflames/hidden/app"
 	"github.com/theskyinflames/hidden/lib"
 )
 
@@ -127,35 +129,13 @@ func runHide(args []string) int {
 		return 1
 	}
 
-	salt, err := lib.GenerateSalt()
+	res, err := app.HideHandler{}.Handle(context.Background(), app.HideCommand{
+		Carrier: img,
+		Secret:  secret,
+		Seed:    seed,
+		Params:  params,
+	})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
-		return 1
-	}
-	header := lib.DefaultHeader()
-	header.Params = params
-	start := time.Now()
-	encKey, permKey, err := lib.DeriveKeys(seed, salt, header.Params)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
-		return 1
-	}
-	defer lib.Wipe(encKey)
-	defer lib.Wipe(permKey)
-	fmt.Fprintf(os.Stderr, "key derivation took %s (argon2id memory=%d MiB time=%d threads=%d)\n",
-		time.Since(start).Round(time.Millisecond), params.Memory/1024, params.Time, params.Threads)
-	aad, err := lib.AssociatedData(header, salt)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
-		return 1
-	}
-	nonce, ciphertext, err := lib.Encrypt(encKey, secret, aad)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
-		return 1
-	}
-
-	if err := lib.Embed(img, header, salt, permKey, nonce, ciphertext); err != nil {
 		if errors.Is(err, lib.ErrCapacity) {
 			fmt.Fprintf(os.Stderr, "ERROR: carrier image is too small for this secret (max %d bytes at this resolution); use a larger image\n", lib.Capacity(img))
 			return 1
@@ -163,8 +143,10 @@ func runHide(args []string) int {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 1
 	}
+	fmt.Fprintf(os.Stderr, "key derivation took %s (argon2id memory=%d MiB time=%d threads=%d)\n",
+		res.DeriveDuration.Round(time.Millisecond), params.Memory/1024, params.Time, params.Threads)
 
-	if err := lib.SaveImage(img, *out); err != nil {
+	if err := lib.SaveImage(res.Stego, *out); err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 1
 	}
@@ -206,39 +188,18 @@ func runReveal(args []string) int {
 		return 1
 	}
 
-	header, salt, err := lib.ExtractHeaderAndSalt(img)
+	res, err := app.RevealHandler{}.Handle(context.Background(), app.RevealQuery{
+		Stego: img,
+		Seed:  seed,
+	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 1
 	}
-	encKey, permKey, err := lib.DeriveKeys(seed, salt, header.Params)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
-		return 1
-	}
-	defer lib.Wipe(encKey)
-	defer lib.Wipe(permKey)
-
-	nonce, ciphertext, err := lib.ExtractPayload(img, permKey)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
-		return 1
-	}
-
-	aad, err := lib.AssociatedData(header, salt)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
-		return 1
-	}
-	plaintext, err := lib.Decrypt(encKey, nonce, ciphertext, aad)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
-		return 1
-	}
-	defer lib.Wipe(plaintext)
+	defer lib.Wipe(res.Plaintext)
 
 	if *out != "" {
-		if err := lib.WriteFileAtomic(*out, plaintext, 0o600); err != nil {
+		if err := lib.WriteFileAtomic(*out, res.Plaintext, 0o600); err != nil {
 			fmt.Fprintf(os.Stderr, "ERROR: write output: %s\n", err)
 			return 1
 		}
@@ -246,7 +207,7 @@ func runReveal(args []string) int {
 		return 0
 	}
 
-	if _, err := os.Stdout.Write(plaintext); err != nil {
+	if _, err := os.Stdout.Write(res.Plaintext); err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: write output: %s\n", err)
 		return 1
 	}
