@@ -4,7 +4,7 @@ import (
 	"context"
 	"image"
 
-	"github.com/theskyinflames/hidden/lib"
+	"github.com/theskyinflames/hidden/internal/lib"
 )
 
 // RevealQuery carries the stego image and the seed needed to recover the

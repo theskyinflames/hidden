@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/theskyinflames/hidden/app"
-	"github.com/theskyinflames/hidden/lib"
+	"github.com/theskyinflames/hidden/internal/app"
+	"github.com/theskyinflames/hidden/internal/lib"
 )
 
 // fastParams keeps Argon2 light so the use-case tests stay quick; production

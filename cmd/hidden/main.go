@@ -15,8 +15,8 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/theskyinflames/hidden/app"
-	"github.com/theskyinflames/hidden/lib"
+	"github.com/theskyinflames/hidden/internal/app"
+	"github.com/theskyinflames/hidden/internal/lib"
 )
 
 func main() {
