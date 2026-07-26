@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/theskyinflames/hidden/lib"
+	"github.com/theskyinflames/hidden/internal/lib"
 )
 
 // hide is the same sequence cmd/hidden's "hide" subcommand runs.

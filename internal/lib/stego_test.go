@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/theskyinflames/hidden/lib"
+	"github.com/theskyinflames/hidden/internal/lib"
 )
 
 // newUniformImage returns an NRGBA image whose R/G/B channels are all v (alpha

@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/theskyinflames/hidden/lib"
+	"github.com/theskyinflames/hidden/internal/lib"
 )
 
 func TestEncryptDecryptRoundTrip(t *testing.T) {
