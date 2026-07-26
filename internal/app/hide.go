@@ -6,7 +6,7 @@ import (
 	"image"
 	"time"
 
-	"github.com/theskyinflames/hidden/lib"
+	"github.com/theskyinflames/hidden/internal/lib"
 )
 
 // HideCommand carries everything needed to embed a secret into a carrier image.
