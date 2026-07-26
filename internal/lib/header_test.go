@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/theskyinflames/hidden/lib"
+	"github.com/theskyinflames/hidden/internal/lib"
 )
 
 // newBlankImage returns an all-zero NRGBA image; its LSBs carry no header
