@@ -49,12 +49,18 @@ func printUsage() {
 
 Usage:
   hidden hide    -in <image> -out <image.png> -text-file <path>
-                 [-argon-memory MiB] [-argon-time N] [-argon-threads N] [-force]
+                 [-argon-memory MiB] [-argon-time N] [-argon-threads N]
+                 [-max-dimension N] [-force]
   hidden reveal  -in <image.png> [-out <path>] [-force]
 
 The secret comes from -text-file. The inline -text flag exists for quick
 testing only and requires -unsafe-text, since it leaks the secret into shell
 history and the process list.
+
+-max-dimension downscales the carrier before hiding so neither side exceeds N
+pixels, which shrinks the output PNG (its size scales with pixel count). A
+secret needs far fewer pixels than a full-resolution photo, but downscale too
+far and the carrier won't have capacity for it.
 
 Output is written atomically and never overwrites an existing file (or the
 input) unless you pass -force.
@@ -76,6 +82,7 @@ func runHide(args []string) int {
 	textFile := fs.String("text-file", "", "path to a file containing the secret text")
 	unsafeText := fs.Bool("unsafe-text", false, "acknowledge that -text exposes the secret in shell history and the process list")
 	force := fs.Bool("force", false, "overwrite -out if it already exists")
+	maxDim := fs.Int("max-dimension", 0, "before hiding, downscale the carrier so neither side exceeds N pixels (0 = no downscale); smaller output, but less capacity")
 
 	def := lib.DefaultKDFParams()
 	argonMemMiB := fs.Uint("argon-memory", uint(def.Memory)/1024, "Argon2id memory in MiB")
@@ -128,6 +135,9 @@ func runHide(args []string) int {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		return 1
 	}
+	// Downscale the cover before hiding, if requested: shrinking after Embed
+	// would destroy the hidden low bits.
+	img = lib.Downscale(img, *maxDim)
 
 	res, err := app.HideHandler{}.Handle(context.Background(), app.HideCommand{
 		Carrier: img,
