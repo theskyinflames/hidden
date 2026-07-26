@@ -97,3 +97,64 @@ func normalize(src image.Image) *image.NRGBA {
 	draw.Draw(dst, dst.Bounds(), src, b.Min, draw.Src)
 	return dst
 }
+
+// Downscale shrinks img, preserving aspect ratio, so neither side exceeds
+// maxDim, and returns the result at origin (0,0). It only ever shrinks: if
+// maxDim <= 0 or img already fits, img is returned unchanged (never upscaled).
+//
+// Downscaling before hiding is the most effective way to reduce the output
+// file size, since PNG size scales with pixel count — but it must happen before
+// Embed, because resampling would destroy already-hidden low bits.
+//
+// It uses box (area) averaging: each destination pixel is the mean of the
+// source pixels in its footprint. That's a good, dependency-free filter for
+// downscaling specifically (it suppresses aliasing far better than
+// nearest-neighbour), which matters because the shrunk image is the cover the
+// output has to pass as.
+func Downscale(img *image.NRGBA, maxDim int) *image.NRGBA {
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if maxDim <= 0 || (w <= maxDim && h <= maxDim) {
+		return img
+	}
+
+	var nw, nh int
+	if w >= h {
+		nw, nh = maxDim, max(1, h*maxDim/w)
+	} else {
+		nw, nh = max(1, w*maxDim/h), maxDim
+	}
+
+	dst := image.NewNRGBA(image.Rect(0, 0, nw, nh))
+	for dy := range nh {
+		sy0, sy1 := dy*h/nh, (dy+1)*h/nh
+		if sy1 <= sy0 {
+			sy1 = sy0 + 1
+		}
+		for dx := range nw {
+			sx0, sx1 := dx*w/nw, (dx+1)*w/nw
+			if sx1 <= sx0 {
+				sx1 = sx0 + 1
+			}
+
+			var r, g, bl, a, n uint32
+			for sy := sy0; sy < sy1; sy++ {
+				for sx := sx0; sx < sx1; sx++ {
+					o := img.PixOffset(b.Min.X+sx, b.Min.Y+sy)
+					r += uint32(img.Pix[o])
+					g += uint32(img.Pix[o+1])
+					bl += uint32(img.Pix[o+2])
+					a += uint32(img.Pix[o+3])
+					n++
+				}
+			}
+
+			do := dst.PixOffset(dx, dy)
+			dst.Pix[do] = byte(r / n)
+			dst.Pix[do+1] = byte(g / n)
+			dst.Pix[do+2] = byte(bl / n)
+			dst.Pix[do+3] = byte(a / n)
+		}
+	}
+	return dst
+}

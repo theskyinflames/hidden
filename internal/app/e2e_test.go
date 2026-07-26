@@ -69,6 +69,23 @@ func TestE2EHideRevealThroughPNGFile(t *testing.T) {
 	require.Equal(t, secret, got)
 }
 
+func TestE2EDownscaledCarrierRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	// Downscaling the cover (as cmd/hidden does for -max-dimension) happens
+	// before hiding; the reduced-resolution stego must still round-trip.
+	carrier := lib.Downscale(newTestImage(600, 400), 200)
+	require.Equal(t, 200, carrier.Bounds().Dx())
+	require.Equal(t, 133, carrier.Bounds().Dy())
+
+	secret := []byte("survives a downscaled carrier")
+	stego := hideStego(t, carrier, "downscale seed", secret)
+
+	got, err := revealSecret(t, stego, "downscale seed")
+	require.NoError(t, err)
+	require.Equal(t, secret, got)
+}
+
 func TestE2EHideRevealFromJPEGCarrier(t *testing.T) {
 	t.Parallel()
 

@@ -94,6 +94,13 @@ Output is written atomically (temp file + rename), so a failure mid-write
 never truncates or corrupts the destination. `hidden` refuses to write over
 the input or any existing file unless you pass `-force`.
 
+A PNG's size scales with its pixel count, and a secret needs far fewer pixels
+than a full-resolution photo. `hide -max-dimension N` downscales the carrier
+(preserving aspect ratio, so neither side exceeds N) *before* embedding, which
+can shrink the output dramatically — e.g. a 1600×1200 carrier drops from ~2.9 MB
+to ~0.2 MB at `-max-dimension 512`. Downscale too far and the carrier won't have
+capacity for the secret (`hide` errors cleanly if so).
+
 ## Known limitations
 
 The security remediation plan in [`SECURITY_TODO.md`](SECURITY_TODO.md) has been
