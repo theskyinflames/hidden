@@ -50,6 +50,12 @@ functions the adapter needs already exist: `lib.DecodeImage([]byte)` and
 (`LoadImage`/`SaveImage`/`WriteFileAtomic`) can't cross to the browser — and the
 adapter doesn't need them.
 
+**`cmd/hidden` (the CLI) must keep working throughout.** The WASM module is
+*added alongside* it, not a replacement — both are first-class adapters over the
+same `app` handlers. Changes to `internal/app` / `internal/lib` made for WASM
+must stay backward-compatible for the CLI, and its existing tests must stay
+green. If a change would break the CLI, it's the wrong change.
+
 ## The JS API contract (freeze before building the UI)
 
 The WASM module exposes exactly two functions. Everything the UI touches is
@@ -135,3 +141,5 @@ Not expected to be blockers, but measured numbers should precede the UI.
       decide binary hosting/compression (gzip/brotli) and caching.
 - [ ] Smoke test hide→reveal round-trip in-browser against the same vectors the
       Go tests use.
+- [ ] Keep `cmd/hidden` working: its tests stay green and any `internal/app` /
+      `internal/lib` change made for WASM remains backward-compatible for the CLI.
