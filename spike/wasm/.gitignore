@@ -1,0 +1,2 @@
+# Build artifact — rebuild with: GOOS=js GOARCH=wasm go build -o app.wasm ./
+app.wasm
