@@ -94,6 +94,15 @@ Not expected to be blockers, but measured numbers should precede the UI.
   reimplementation risk in security-critical code — **rejected**; reuse the Go
   via WASM.
 
+## Explicitly deferred — not now
+
+- **Remote authentication / authorization per request.** The local-first WASM
+  model has no server to authenticate against: everything runs in the user's
+  browser, so there is nothing to protect with request auth today. Once the app
+  works well enough, a later phase can add remote auth/authz per request (e.g.
+  if a licensing/entitlement backend or an optional server-assisted mode is
+  introduced). Intentionally out of scope for now — do not build it yet.
+
 ## Plan (ordered)
 
 1. **Spike** — throwaway `GOOS=js GOARCH=wasm` build + bare HTML page; measure
