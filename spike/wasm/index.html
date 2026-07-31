@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>hidden — WASM spike</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+      fieldset { margin: 1rem 0; }
+      label { display: block; margin: 0.4rem 0 0.1rem; }
+      input, textarea { width: 100%; box-sizing: border-box; }
+      #log { white-space: pre-wrap; background: #f4f4f4; padding: 0.75rem; border-radius: 6px; }
+      button { margin-top: 0.6rem; }
+    </style>
+  </head>
+  <body>
+    <h1>hidden — WASM spike</h1>
+    <p>
+      Throwaway page to measure Argon2 time, memory, and correctness of the
+      WASM build on this device. Everything runs locally in the browser.
+    </p>
+    <p id="status">Loading WASM…</p>
+
+    <fieldset>
+      <legend>Hide</legend>
+      <label>Carrier image (PNG/JPEG)</label>
+      <input type="file" id="hideImage" accept="image/png,image/jpeg" />
+      <label>Secret</label>
+      <textarea id="secret" rows="2">spike wallet seed phrase</textarea>
+      <label>Seed (passphrase)</label>
+      <input type="password" id="hideSeed" value="correct horse battery staple" />
+      <button id="hideBtn" disabled>Hide → download stego PNG</button>
+    </fieldset>
+
+    <fieldset>
+      <legend>Reveal</legend>
+      <label>Stego PNG</label>
+      <input type="file" id="revealImage" accept="image/png" />
+      <label>Seed (passphrase)</label>
+      <input type="password" id="revealSeed" value="correct horse battery staple" />
+      <button id="revealBtn" disabled>Reveal secret</button>
+    </fieldset>
+
+    <h3>Log</h3>
+    <div id="log"></div>
+
+    <script src="wasm_exec.js"></script>
+    <script>
+      const log = (m) => (document.getElementById("log").textContent += m + "\n");
+      const readFile = (el) =>
+        new Promise((res, rej) => {
+          const f = el.files[0];
+          if (!f) return rej(new Error("choose a file first"));
+          const r = new FileReader();
+          r.onload = () => res(new Uint8Array(r.result));
+          r.onerror = () => rej(r.error);
+          r.readAsArrayBuffer(f);
+        });
+
+      (async () => {
+        const go = new Go();
+        const { instance } = await WebAssembly.instantiateStreaming(
+          fetch("app.wasm"),
+          go.importObject,
+        );
+        go.run(instance);
+        while (!globalThis.hiddenHide) await new Promise((r) => setTimeout(r, 10));
+        document.getElementById("status").textContent = "WASM ready.";
+        document.getElementById("hideBtn").disabled = false;
+        document.getElementById("revealBtn").disabled = false;
+
+        document.getElementById("hideBtn").onclick = async () => {
+          try {
+            const img = await readFile(document.getElementById("hideImage"));
+            const secret = new TextEncoder().encode(document.getElementById("secret").value);
+            const seed = new TextEncoder().encode(document.getElementById("hideSeed").value);
+            const t = performance.now();
+            const r = globalThis.hiddenHide(img, secret, seed);
+            const wall = Math.round(performance.now() - t);
+            if (!r.ok) return log("hide error: " + r.error);
+            log(`hide: ${wall} ms wall (Argon2 ${r.deriveMs} ms), stego ${r.data.length} bytes`);
+            const blob = new Blob([r.data], { type: "image/png" });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = "stego.png";
+            a.click();
+          } catch (e) {
+            log("hide error: " + e.message);
+          }
+        };
+
+        document.getElementById("revealBtn").onclick = async () => {
+          try {
+            const img = await readFile(document.getElementById("revealImage"));
+            const seed = new TextEncoder().encode(document.getElementById("revealSeed").value);
+            const t = performance.now();
+            const r = globalThis.hiddenReveal(img, seed);
+            const wall = Math.round(performance.now() - t);
+            if (!r.ok) return log("reveal error: " + r.error);
+            log(`reveal: ${wall} ms wall, secret = ${new TextDecoder().decode(r.data)}`);
+          } catch (e) {
+            log("reveal error: " + e.message);
+          }
+        };
+      })();
+    </script>
+  </body>
+</html>
