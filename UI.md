@@ -1,0 +1,112 @@
+# Step 2 — Web UI
+
+Plan for the browser UI that drives the WASM library from
+[WASM.md](WASM.md). Design/plan document — nothing implemented yet. Depends on
+Step 1 (the frozen JS API contract).
+
+## What this step means
+
+A friendly web app around a scary task. Most crypto holders won't touch a CLI;
+the product *is* the UX. Two flows — **hide a secret in an image** and **reveal
+it** — presented so a non-technical user can do them safely, entirely in their
+browser, ideally offline.
+
+## Architectural constraint: UI → WASM → CQS
+
+The UI is a **presentation layer only**. It never contains crypto or
+steganography logic; it calls the two functions the WASM module exposes
+(`hidden.hide` / `hidden.reveal`, see [WASM.md](WASM.md)), which in turn call the
+CQS `app` handlers. The layering the CLI established is preserved end to end:
+
+```
+UI (HTML/TS)  →  hidden.hide / hidden.reveal  →  cmd/hidden-wasm  →  internal/app (CQS)  →  internal/lib
+```
+
+The UI only ever handles `File` / `Blob` / `Uint8Array` — image in, image or
+secret out. All CPU-heavy work happens in the WASM module inside a **Web
+Worker**, so the UI thread stays responsive.
+
+## Scope & principles
+
+- **Offline-first / static.** Ship as a static bundle or PWA that needs no
+  network at runtime — a security property (nothing to exfiltrate to) and the
+  near-zero hosting story. No analytics that touch inputs; no CDN calls that
+  could see anything.
+- **Framework-light.** Plain HTML + TypeScript is enough for two flows; a
+  framework is optional, not required. Keep the bundle small (the WASM binary is
+  already the heavy asset).
+- **Trust through honesty.** The copy must be truthful about what the tool does
+  and doesn't guarantee (see caveats). This is a wallet-seed tool; overclaiming
+  destroys the trust that is the whole value proposition.
+
+## Flows
+
+### Hide
+1. Choose/drag a carrier image (PNG/JPEG).
+2. Enter the secret (textarea) and the seed/passphrase (masked, confirmed twice
+   — mirrors the CLI).
+3. Optional advanced: downscale (`maxDimension`) to shrink output; Argon2 cost.
+4. Progress indicator during derivation (seconds — it's intentionally slow).
+5. Download the resulting stego PNG. Show that output is always PNG and roughly
+   how much the change is (invisible ±1).
+
+### Reveal
+1. Choose/drag a stego PNG.
+2. Enter the seed (masked).
+3. Progress indicator during derivation.
+4. Show / copy / download the recovered secret, with a prominent "this is your
+   secret, handle carefully" treatment and a clear-on-close.
+
+## UX / security details
+
+- **Seed & secret never leave the page.** No form posts, no autofill into
+  network fields, `autocomplete="off"`, no service that sees inputs.
+- **Masked entry + double-confirm** on hide, matching the CLI's
+  constant-time-compared confirmation.
+- **Error copy preserves the no-oracle behaviour:** wrong seed, tampered image,
+  and unknown format all present the same generic "wrong seed or corrupted
+  image" — never explain *why* it failed.
+- **Capacity feedback:** if the carrier is too small (`ErrCapacity`), tell the
+  user to use a larger image or reduce downscaling — friendly, actionable.
+- **Clear sensitive state** on navigation/close; avoid leaving the secret in
+  DOM/history; keep it in memory only as long as needed.
+- **Honest caveats in-product:** zeroization is best-effort in a browser; the
+  output is a real PNG (don't rename to `.jpg`); this defends against locating/
+  reading the secret, not advanced steganalysis proving *something* is embedded.
+
+## Plan (ordered)
+
+1. Wait on Step 1's frozen JS API + Web Worker harness.
+2. Wireframe the two flows (hide / reveal) and the advanced options.
+3. Static scaffold: HTML/TS, worker wiring, WASM load + ready state.
+4. Implement Hide flow end to end against the WASM lib.
+5. Implement Reveal flow end to end.
+6. Error/edge states (capacity, wrong seed, unsupported format, huge image).
+7. Progress/loading UX for the multi-second derivation.
+8. Offline/PWA packaging; verify no runtime network calls.
+9. Copywriting pass for the honest caveats and safety guidance.
+10. Cross-device testing (desktop + mobile browsers).
+
+## To-do
+
+- [ ] Wireframes for Hide and Reveal (incl. advanced options, progress, result).
+- [ ] Static scaffold (HTML/TS build) with no runtime network dependency.
+- [ ] WASM load + Web Worker bootstrap; "ready" / loading state for the large
+      binary.
+- [ ] Image input: file picker + drag-and-drop; validate type/size client-side
+      before handing bytes to WASM.
+- [ ] Hide flow: secret + masked/confirmed seed → `hidden.hide` → download PNG.
+- [ ] Reveal flow: stego PNG + masked seed → `hidden.reveal` → show/copy/download
+      secret.
+- [ ] Advanced options: `maxDimension` downscale, Argon2 cost, with sane
+      defaults and explanations.
+- [ ] Progress UI during derivation (seconds); disable double-submit.
+- [ ] Error handling mapped from WASM errors; preserve the unified wrong-seed
+      message (no oracle).
+- [ ] Clear sensitive state on close/navigation; `autocomplete=off`; no secret
+      in history/DOM after use.
+- [ ] Offline/PWA packaging; audit for zero runtime network calls.
+- [ ] Honest caveat copy (best-effort wiping, PNG-only output, steganalysis
+      scope).
+- [ ] Cross-browser + mobile testing (perf and memory from
+      [WASM.md](WASM.md) risks).
