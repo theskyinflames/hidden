@@ -167,10 +167,25 @@ function clearHide() {
 
 // --- reveal flow -------------------------------------------------------------
 
-const revealState = { file: null };
+const revealState = { file: null, secret: "" };
+
+const MASK_PLACEHOLDER = "•••••• hidden — click “Show secret”";
 
 function updateRevealReady() {
   $("reveal-run").disabled = !(revealState.file && $("reveal-seed").value);
+}
+
+// renderSecret shows the recovered secret only when `shown`; otherwise a fixed
+// masked placeholder (fixed so it doesn't even leak the secret's length). The
+// plaintext lives in revealState.secret, not the DOM, until Show is pressed.
+function renderSecret(shown) {
+  const pre = $("reveal-secret");
+  const btn = $("reveal-toggle");
+  pre.dataset.shown = shown ? "1" : "0";
+  pre.classList.toggle("secret--masked", !shown);
+  pre.textContent = shown ? revealState.secret : MASK_PLACEHOLDER;
+  btn.textContent = shown ? "Hide secret" : "Show secret";
+  btn.setAttribute("aria-expanded", String(shown));
 }
 
 async function runReveal() {
@@ -188,12 +203,14 @@ async function runReveal() {
     return;
   }
 
-  $("reveal-secret").textContent = dec.decode(result.data);
+  revealState.secret = dec.decode(result.data);
+  renderSecret(false); // masked by default — the user opts in to seeing it
   $("reveal-result").hidden = false;
 }
 
 function clearRevealSecret() {
-  $("reveal-secret").textContent = "";
+  revealState.secret = "";
+  renderSecret(false);
   hideEl($("reveal-result"));
 }
 
@@ -250,12 +267,15 @@ function init() {
   $("reveal-seed").addEventListener("input", updateRevealReady);
   $("reveal-run").addEventListener("click", runReveal);
   $("reveal-clear").addEventListener("click", clearReveal);
+  $("reveal-toggle").addEventListener("click", () => {
+    renderSecret($("reveal-secret").dataset.shown !== "1");
+  });
   $("reveal-hide-secret").addEventListener("click", clearRevealSecret);
   $("reveal-copy").addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText($("reveal-secret").textContent); } catch { /* clipboard blocked */ }
+    try { await navigator.clipboard.writeText(revealState.secret); } catch { /* clipboard blocked */ }
   });
   $("reveal-download-secret").addEventListener("click", () => {
-    const blob = new Blob([$("reveal-secret").textContent], { type: "text/plain" });
+    const blob = new Blob([revealState.secret], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url; a.download = "secret.txt"; a.click();

@@ -116,7 +116,10 @@
 
         <div class="result" id="reveal-result" hidden>
           <p class="result__warn">⚠ This is your secret. Anyone who sees it has it. Clear it when done.</p>
-          <pre class="secret" id="reveal-secret" aria-label="recovered secret"></pre>
+          <button class="btn" id="reveal-toggle" type="button" aria-expanded="false"
+                  aria-controls="reveal-secret">Show secret</button>
+          <pre class="secret secret--masked" id="reveal-secret" aria-label="recovered secret"
+               data-shown="0">•••••• hidden — click “Show secret”</pre>
           <div class="actions">
             <button class="btn" id="reveal-copy" type="button">Copy</button>
             <button class="btn" id="reveal-download-secret" type="button">Download .txt</button>

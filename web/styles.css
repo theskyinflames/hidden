@@ -119,6 +119,7 @@ input:focus, textarea:focus, .dropzone:focus { outline: 2px solid var(--accent);
   border: 1px solid var(--border); border-radius: 8px; padding: 0.8rem; margin: 0.75rem 0;
   font: 15px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
+.secret--masked { color: var(--muted); font-style: italic; user-select: none; }
 
 .caveats { margin-top: 2rem; color: var(--muted); font-size: 0.9rem; }
 .caveats h2 { font-size: 1rem; color: var(--text); }
