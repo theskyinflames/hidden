@@ -95,7 +95,7 @@ function wireDropzone(zone, input, onFile) {
 
 // --- hide flow ---------------------------------------------------------------
 
-const hideState = { file: null, url: null };
+const hideState = { file: null, url: null, maxBytes: null };
 
 function buildOpts() {
   const opts = {};
@@ -114,8 +114,58 @@ function buildOpts() {
   return Object.keys(opts).length ? opts : undefined;
 }
 
+function secretBytes() {
+  return enc.encode($("hide-secret").value).length;
+}
+
+// updateCounter shows how many bytes the secret uses and, once a carrier is
+// chosen, the maximum that fits — turning red when the secret is too big.
+function updateCounter() {
+  const used = secretBytes();
+  const max = hideState.maxBytes;
+  $("hide-secret-used").textContent = used;
+  const maxEl = $("hide-secret-max");
+  if (max === null) {
+    maxEl.textContent = "· choose a carrier photo to see the maximum";
+  } else {
+    maxEl.textContent = `/ ${max} bytes max`;
+  }
+  $("hide-secret-counter").classList.toggle("counter--over", max !== null && used > max);
+}
+
+function overCapacity() {
+  return hideState.maxBytes !== null && secretBytes() > hideState.maxBytes;
+}
+
 function updateHideReady() {
-  $("hide-run").disabled = !(hideState.file && $("hide-secret").value && $("hide-seed").value);
+  $("hide-run").disabled = !(
+    hideState.file && $("hide-secret").value && $("hide-seed").value && !overCapacity()
+  );
+}
+
+// refreshCapacity asks the WASM module how large a secret this carrier can hold
+// at the current downscale setting, then updates the counter. Errors (e.g. an
+// undecodable file) just clear the max — the hide call surfaces them properly.
+let capacitySeq = 0;
+async function refreshCapacity() {
+  if (!hideState.file) {
+    hideState.maxBytes = null;
+    updateCounter();
+    updateHideReady();
+    return;
+  }
+  const seq = ++capacitySeq;
+  try {
+    const image = await readFile(hideState.file);
+    const { maxBytes } = await hidden.capacity(image, buildOpts());
+    if (seq !== capacitySeq) return; // a newer request superseded this one
+    hideState.maxBytes = maxBytes;
+  } catch {
+    if (seq !== capacitySeq) return;
+    hideState.maxBytes = null;
+  }
+  updateCounter();
+  updateHideReady();
 }
 
 async function runHide() {
@@ -156,12 +206,15 @@ function clearHide() {
   $("hide-seed").value = "";
   $("hide-seed-confirm").value = "";
   $("hide-file").value = "";
+  $("hide-maxdim").value = "";
   hideState.file = null;
+  hideState.maxBytes = null;
   $("hide-file-info").hidden = true;
   $("hide-drop").querySelector(".dropzone__prompt").hidden = false;
   if (hideState.url) { URL.revokeObjectURL(hideState.url); hideState.url = null; }
   hideEl($("hide-msg"));
   hideEl($("hide-result"));
+  updateCounter();
   updateHideReady();
 }
 
@@ -251,10 +304,17 @@ function init() {
   wireDropzone($("hide-drop"), $("hide-file"), (f) => {
     hideState.file = f;
     setFileInfo($("hide-file-info"), $("hide-drop"), f);
-    updateHideReady();
+    refreshCapacity();
   });
-  $("hide-secret").addEventListener("input", updateHideReady);
+  $("hide-secret").addEventListener("input", () => { updateCounter(); updateHideReady(); });
   $("hide-seed").addEventListener("input", updateHideReady);
+  // Downscaling changes the carrier's capacity, so recompute the max (debounced
+  // while typing).
+  let maxDimTimer;
+  $("hide-maxdim").addEventListener("input", () => {
+    clearTimeout(maxDimTimer);
+    maxDimTimer = setTimeout(refreshCapacity, 250);
+  });
   $("hide-run").addEventListener("click", runHide);
   $("hide-clear").addEventListener("click", clearHide);
 

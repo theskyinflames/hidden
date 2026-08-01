@@ -57,6 +57,8 @@ self.onmessage = (ev) => {
       res = self.hiddenHide(msg.image, msg.secret, msg.seed, msg.opts);
     } else if (op === "reveal") {
       res = self.hiddenReveal(msg.image, msg.seed);
+    } else if (op === "capacity") {
+      res = self.hiddenCapacity(msg.image, msg.opts);
     } else {
       res = { ok: false, code: "INVALID_ARGS", message: "unknown op: " + op };
     }

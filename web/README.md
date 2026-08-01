@@ -64,16 +64,19 @@ This is an implementation detail of the wrapper — the UI never sees it, only t
 **Main → worker, request:**
 
 ```js
-{ id: number, op: "hide",   image: Uint8Array, secret: Uint8Array, seed: Uint8Array, opts?: HideOpts }
-{ id: number, op: "reveal", image: Uint8Array, seed: Uint8Array }
+{ id: number, op: "hide",     image: Uint8Array, secret: Uint8Array, seed: Uint8Array, opts?: HideOpts }
+{ id: number, op: "reveal",   image: Uint8Array, seed: Uint8Array }
+{ id: number, op: "capacity", image: Uint8Array, opts?: { maxDimension?: number } }
 ```
 
 **Worker → main, response** (the raw export's return value, forwarded verbatim
-with the same `id`; on success `data.buffer` is transferred back to avoid a copy):
+with the same `id`; on success a `data.buffer`, when present, is transferred back
+to avoid a copy):
 
 ```js
-{ id, ok: true,  data: Uint8Array, deriveMs: number }
-{ id, ok: false, code: string, message: string }      // code per WASM_API.md
+{ id, ok: true,  data: Uint8Array, deriveMs: number }  // hide / reveal
+{ id, ok: true,  maxBytes: number }                    // capacity
+{ id, ok: false, code: string, message: string }       // code per WASM_API.md
 ```
 
 Inputs are passed by **structured clone** (copied, not transferred) so a call

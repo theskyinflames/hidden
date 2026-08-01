@@ -128,6 +128,29 @@ func TestCapacityGrowsWithImageSize(t *testing.T) {
 	require.Greater(t, large, small)
 }
 
+// TestMaxSecretBytesIsTheExactBoundary drives the real Encrypt→Embed path (the
+// one MaxSecretBytes claims to predict): a secret of exactly MaxSecretBytes must
+// fit, and one byte more must overflow to ErrCapacity — proving the reported max
+// accounts for padding and the AEAD tag, not just raw pixel capacity.
+func TestMaxSecretBytesIsTheExactBoundary(t *testing.T) {
+	t.Parallel()
+
+	img := newTestImage(48, 48)
+	encKey, permKey, salt := testKeys(t, "capacity seed")
+	max := lib.MaxSecretBytes(img)
+	require.Positive(t, max)
+
+	embed := func(secretLen int) error {
+		fresh := newTestImage(48, 48) // Embed mutates in place; start clean each time
+		nonce, ciphertext, err := lib.Encrypt(encKey, bytes.Repeat([]byte{'x'}, secretLen), nil)
+		require.NoError(t, err)
+		return lib.Embed(fresh, lib.DefaultHeader(), salt, permKey, nonce, ciphertext)
+	}
+
+	require.NoError(t, embed(max), "a secret of MaxSecretBytes should fit")
+	require.ErrorIs(t, embed(max+1), lib.ErrCapacity, "one byte over the max should not fit")
+}
+
 func TestEmbedDifferentPermKeysScatterDifferently(t *testing.T) {
 	t.Parallel()
 

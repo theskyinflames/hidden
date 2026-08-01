@@ -79,6 +79,10 @@ input:focus, textarea:focus, .dropzone:focus { outline: 2px solid var(--accent);
 .dropzone.is-dragover { border-color: var(--accent); color: var(--text); }
 .dropzone__info { margin-top: 0.5rem; font-size: 0.9rem; color: var(--text); }
 
+.counter { margin: 0.35rem 0 0; font-size: 0.85rem; color: var(--muted); }
+.counter--over { color: var(--error); font-weight: 600; }
+.counter__max { color: var(--muted); }
+
 .advanced summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 .argon { border: 1px solid var(--border); border-radius: 8px; margin-top: 0.75rem; padding: 0.5rem 0.75rem; }
 .argon legend { font-size: 0.85rem; color: var(--muted); padding: 0 0.35rem; }
