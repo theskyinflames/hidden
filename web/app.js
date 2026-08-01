@@ -95,7 +95,8 @@ function wireDropzone(zone, input, onFile) {
 
 // --- hide flow ---------------------------------------------------------------
 
-const hideState = { file: null, url: null, maxBytes: null, dims: null };
+const hideState = { file: null, url: null, dims: null, capacities: null };
+let hideBusy = false;
 
 function buildOpts() {
   const opts = {};
@@ -130,29 +131,29 @@ async function imageDims(file) {
   }
 }
 
-// updateDownscaleOptions disables preset sizes that wouldn't do anything: we
-// never upscale, so a cap at or above the photo's longest side is a no-op.
-// "Original" (0) always stays available. If the current choice gets disabled,
-// fall back to Original.
-function updateDownscaleOptions(dims) {
-  const sel = $("hide-maxdim");
-  const longest = dims ? Math.max(dims.w, dims.h) : Infinity;
-  for (const opt of sel.options) {
-    const v = parseInt(opt.value, 10);
-    opt.disabled = v > 0 && v >= longest;
-  }
-  if (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) sel.value = "0";
+// currentMax returns the max secret bytes for the currently selected downscale
+// size, or null if it isn't known yet (no carrier, or capacities still pending
+// / failed).
+function currentMax() {
+  const caps = hideState.capacities;
+  if (!caps || typeof caps !== "object") return null;
+  const v = parseInt($("hide-maxdim").value, 10);
+  return v in caps ? caps[v] : null;
 }
 
 // updateCounter shows how many bytes the secret uses and, once a carrier is
-// chosen, the maximum that fits — turning red when the secret is too big.
+// measured, the maximum that fits — turning red when the secret is too big.
 function updateCounter() {
   const used = secretBytes();
-  const max = hideState.maxBytes;
+  const max = currentMax();
   $("hide-secret-used").textContent = used;
   const maxEl = $("hide-secret-max");
-  if (max === null) {
+  if (!hideState.file) {
     maxEl.textContent = "· choose a carrier photo to see the maximum";
+  } else if (hideState.capacities === "pending") {
+    maxEl.textContent = "· measuring capacity…";
+  } else if (max === null) {
+    maxEl.textContent = "· couldn't read this image";
   } else {
     maxEl.textContent = `/ ${max} bytes max`;
   }
@@ -160,36 +161,50 @@ function updateCounter() {
 }
 
 function overCapacity() {
-  return hideState.maxBytes !== null && secretBytes() > hideState.maxBytes;
+  const max = currentMax();
+  return max !== null && secretBytes() > max;
 }
 
 function updateHideReady() {
-  $("hide-run").disabled = !(
+  $("hide-run").disabled = hideBusy || !(
     hideState.file && $("hide-secret").value && $("hide-seed").value && !overCapacity()
   );
 }
 
-// refreshCapacity asks the WASM module how large a secret this carrier can hold
-// at the current downscale setting, then updates the counter. Errors (e.g. an
-// undecodable file) just clear the max — the hide call surfaces them properly.
-let capacitySeq = 0;
-async function refreshCapacity() {
-  if (!hideState.file) {
-    hideState.maxBytes = null;
-    updateCounter();
-    updateHideReady();
-    return;
+// computeCapacities asks the WASM module, once per carrier, for the max secret
+// each downscale preset can hold. Capacities depend only on the image (not the
+// secret), so they are cached and reused as the secret changes. "Original" (0)
+// is computed first so no-op (upscale) presets can reuse it.
+async function computeCapacities(file, dims) {
+  const image = await readFile(file);
+  const longest = dims ? Math.max(dims.w, dims.h) : Infinity;
+  const caps = {};
+  for (const opt of $("hide-maxdim").options) {
+    const s = parseInt(opt.value, 10);
+    if (s > 0 && s >= longest) { caps[s] = caps[0]; continue; } // no downscale happens
+    const { maxBytes } = await hidden.capacity(image, s > 0 ? { maxDimension: s } : undefined);
+    caps[s] = maxBytes;
   }
-  const seq = ++capacitySeq;
-  try {
-    const image = await readFile(hideState.file);
-    const { maxBytes } = await hidden.capacity(image, buildOpts());
-    if (seq !== capacitySeq) return; // a newer request superseded this one
-    hideState.maxBytes = maxBytes;
-  } catch {
-    if (seq !== capacitySeq) return;
-    hideState.maxBytes = null;
+  return caps;
+}
+
+// refreshDownscaleUI disables preset sizes the current state can't use — an
+// upscale (>= the photo's longest side; we never upscale) or one whose capacity
+// can't hold the whole secret — then refreshes the counter and Hide button.
+// "Original" is never disabled; if the selected size becomes disabled we fall
+// back to it.
+function refreshDownscaleUI() {
+  const sel = $("hide-maxdim");
+  const caps = typeof hideState.capacities === "object" ? hideState.capacities : null;
+  const longest = hideState.dims ? Math.max(hideState.dims.w, hideState.dims.h) : Infinity;
+  const need = secretBytes();
+  for (const opt of sel.options) {
+    const v = parseInt(opt.value, 10);
+    if (v === 0) { opt.disabled = false; continue; }
+    const cap = caps && v in caps ? caps[v] : undefined;
+    opt.disabled = v >= longest || (cap !== undefined && cap < need);
   }
+  if (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) sel.value = "0";
   updateCounter();
   updateHideReady();
 }
@@ -205,26 +220,29 @@ async function runHide() {
   }
   hideEl($("hide-msg"));
 
-  let image, secret, seed, result;
+  hideBusy = true;
+  updateHideReady();
   try {
-    image = await readFile(hideState.file);
-    secret = enc.encode(secretText);
-    seed = enc.encode(seedText);
-    result = await withBusy($("hide-run"), "Hiding…", () =>
+    const image = await readFile(hideState.file);
+    const secret = enc.encode(secretText);
+    const seed = enc.encode(seedText);
+    const result = await withBusy($("hide-run"), "Hiding…", () =>
       hidden.hide(image, secret, seed, buildOpts()));
+
+    if (hideState.url) URL.revokeObjectURL(hideState.url);
+    const blob = new Blob([result.data], { type: "image/png" });
+    hideState.url = URL.createObjectURL(blob);
+    const dl = $("hide-download");
+    dl.href = hideState.url;
+    dl.download = (hideState.file.name.replace(/\.[^.]+$/, "") || "hidden") + "-hidden.png";
+    showMsg($("hide-msg"), `Key derived in ${(result.deriveMs / 1000).toFixed(1)}s.`, "info");
+    $("hide-result").hidden = false;
   } catch (err) {
     showMsg($("hide-msg"), friendlyError(err, "hide"), "error");
-    return;
+  } finally {
+    hideBusy = false;
+    updateHideReady();
   }
-
-  if (hideState.url) URL.revokeObjectURL(hideState.url);
-  const blob = new Blob([result.data], { type: "image/png" });
-  hideState.url = URL.createObjectURL(blob);
-  const dl = $("hide-download");
-  dl.href = hideState.url;
-  dl.download = (hideState.file.name.replace(/\.[^.]+$/, "") || "hidden") + "-hidden.png";
-  showMsg($("hide-msg"), `Key derived in ${(result.deriveMs / 1000).toFixed(1)}s.`, "info");
-  $("hide-result").hidden = false;
 }
 
 function clearHide() {
@@ -233,27 +251,26 @@ function clearHide() {
   $("hide-seed-confirm").value = "";
   $("hide-file").value = "";
   $("hide-maxdim").value = "0";
-  updateDownscaleOptions(null); // re-enable every preset
   hideState.file = null;
-  hideState.maxBytes = null;
   hideState.dims = null;
+  hideState.capacities = null;
   $("hide-file-info").hidden = true;
   $("hide-drop").querySelector(".dropzone__prompt").hidden = false;
   if (hideState.url) { URL.revokeObjectURL(hideState.url); hideState.url = null; }
   hideEl($("hide-msg"));
   hideEl($("hide-result"));
-  updateCounter();
-  updateHideReady();
+  refreshDownscaleUI(); // re-enable every preset, refresh counter + button
 }
 
 // --- reveal flow -------------------------------------------------------------
 
 const revealState = { file: null, secret: "" };
+let revealBusy = false;
 
 const MASK_PLACEHOLDER = "•••••• hidden — click “Show secret”";
 
 function updateRevealReady() {
-  $("reveal-run").disabled = !(revealState.file && $("reveal-seed").value);
+  $("reveal-run").disabled = revealBusy || !(revealState.file && $("reveal-seed").value);
 }
 
 // renderSecret shows the recovered secret only when `shown`; otherwise a fixed
@@ -273,20 +290,22 @@ async function runReveal() {
   hideEl($("reveal-result"));
   hideEl($("reveal-msg"));
 
-  let image, seed, result;
+  revealBusy = true;
+  updateRevealReady();
   try {
-    image = await readFile(revealState.file);
-    seed = enc.encode($("reveal-seed").value);
-    result = await withBusy($("reveal-run"), "Revealing…", () =>
+    const image = await readFile(revealState.file);
+    const seed = enc.encode($("reveal-seed").value);
+    const result = await withBusy($("reveal-run"), "Revealing…", () =>
       hidden.reveal(image, seed));
+    revealState.secret = dec.decode(result.data);
+    renderSecret(false); // masked by default — the user opts in to seeing it
+    $("reveal-result").hidden = false;
   } catch (err) {
     showMsg($("reveal-msg"), friendlyError(err, "reveal"), "error");
-    return;
+  } finally {
+    revealBusy = false;
+    updateRevealReady();
   }
-
-  revealState.secret = dec.decode(result.data);
-  renderSecret(false); // masked by default — the user opts in to seeing it
-  $("reveal-result").hidden = false;
 }
 
 function clearRevealSecret() {
@@ -330,19 +349,35 @@ function setFileInfo(infoEl, dropEl, file, dims) {
 
 function init() {
   // Hide flow wiring.
+  let carrierSeq = 0;
   wireDropzone($("hide-drop"), $("hide-file"), async (f) => {
+    const seq = ++carrierSeq;
     hideState.file = f;
+    hideState.dims = null;
+    hideState.capacities = "pending";
     setFileInfo($("hide-file-info"), $("hide-drop"), f);
-    hideState.dims = await imageDims(f);
-    setFileInfo($("hide-file-info"), $("hide-drop"), f, hideState.dims);
-    updateDownscaleOptions(hideState.dims); // may reset the choice to Original
-    refreshCapacity();
+    updateCounter();
+    updateHideReady();
+
+    const dims = await imageDims(f);
+    if (seq !== carrierSeq) return; // superseded by a newer carrier
+    hideState.dims = dims;
+    setFileInfo($("hide-file-info"), $("hide-drop"), f, dims);
+
+    let caps;
+    try { caps = await computeCapacities(f, dims); }
+    catch { caps = "error"; }
+    if (seq !== carrierSeq) return;
+    hideState.capacities = caps;
+    refreshDownscaleUI();
   });
-  $("hide-secret").addEventListener("input", () => { updateCounter(); updateHideReady(); });
+  // Typing may push the secret past a preset's capacity, so re-evaluate which
+  // downscale sizes are allowed as well as the counter.
+  $("hide-secret").addEventListener("input", refreshDownscaleUI);
   $("hide-seed").addEventListener("input", updateHideReady);
-  // Downscaling changes the carrier's capacity, so recompute the max when the
-  // chosen size changes.
-  $("hide-maxdim").addEventListener("change", refreshCapacity);
+  // Choosing a different size doesn't change which options are valid, only the
+  // reported max — so just refresh the counter and button.
+  $("hide-maxdim").addEventListener("change", () => { updateCounter(); updateHideReady(); });
   $("hide-run").addEventListener("click", runHide);
   $("hide-clear").addEventListener("click", clearHide);
 
