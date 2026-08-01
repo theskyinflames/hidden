@@ -3,10 +3,12 @@ default: test lint
 build:
 	go build -o bin/hidden ./cmd/hidden
 
-# Build the browser adapter (see WASM.md / WASM_API.md). Pairs with the
-# matching wasm_exec.js from this Go toolchain (GOROOT/lib/wasm/wasm_exec.js).
+# Build the browser adapter into web/ (see WASM.md / WASM_API.md / web/README.md)
+# and copy the matching wasm_exec.js from this Go toolchain, so the committed JS
+# harness stays in lockstep with the module and the toolchain.
 wasm:
-	GOOS=js GOARCH=wasm go build -o bin/hidden.wasm ./cmd/hidden-wasm
+	GOOS=js GOARCH=wasm go build -o web/hidden.wasm ./cmd/hidden-wasm
+	cp "$(shell go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
 
 install:
 	cd cmd/hidden && go install .

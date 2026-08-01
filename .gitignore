@@ -1,3 +1,9 @@
 /bin/
 *.test
 .claude/settings.local.json
+
+# WASM build outputs (regenerate with `make wasm`); the committed harness is the
+# hand-written JS in web/, not these.
+/web/hidden.wasm
+/web/wasm_exec.js
+/web/smoke.html
