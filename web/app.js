@@ -95,7 +95,7 @@ function wireDropzone(zone, input, onFile) {
 
 // --- hide flow ---------------------------------------------------------------
 
-const hideState = { file: null, url: null, maxBytes: null };
+const hideState = { file: null, url: null, maxBytes: null, dims: null };
 
 function buildOpts() {
   const opts = {};
@@ -116,6 +116,32 @@ function buildOpts() {
 
 function secretBytes() {
   return enc.encode($("hide-secret").value).length;
+}
+
+// imageDims decodes just enough to read the carrier's pixel dimensions.
+async function imageDims(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const d = { w: bmp.width, h: bmp.height };
+    bmp.close();
+    return d;
+  } catch {
+    return null;
+  }
+}
+
+// updateDownscaleOptions disables preset sizes that wouldn't do anything: we
+// never upscale, so a cap at or above the photo's longest side is a no-op.
+// "Original" (0) always stays available. If the current choice gets disabled,
+// fall back to Original.
+function updateDownscaleOptions(dims) {
+  const sel = $("hide-maxdim");
+  const longest = dims ? Math.max(dims.w, dims.h) : Infinity;
+  for (const opt of sel.options) {
+    const v = parseInt(opt.value, 10);
+    opt.disabled = v > 0 && v >= longest;
+  }
+  if (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) sel.value = "0";
 }
 
 // updateCounter shows how many bytes the secret uses and, once a carrier is
@@ -207,8 +233,10 @@ function clearHide() {
   $("hide-seed-confirm").value = "";
   $("hide-file").value = "";
   $("hide-maxdim").value = "0";
+  updateDownscaleOptions(null); // re-enable every preset
   hideState.file = null;
   hideState.maxBytes = null;
+  hideState.dims = null;
   $("hide-file-info").hidden = true;
   $("hide-drop").querySelector(".dropzone__prompt").hidden = false;
   if (hideState.url) { URL.revokeObjectURL(hideState.url); hideState.url = null; }
@@ -293,17 +321,21 @@ function selectTab(tabId) {
 
 // --- bootstrap ---------------------------------------------------------------
 
-function setFileInfo(infoEl, dropEl, file) {
-  infoEl.textContent = `${file.name} — ${fmtBytes(file.size)}`;
+function setFileInfo(infoEl, dropEl, file, dims) {
+  const dimStr = dims ? ` · ${dims.w}×${dims.h}` : "";
+  infoEl.textContent = `${file.name} — ${fmtBytes(file.size)}${dimStr}`;
   infoEl.hidden = false;
   dropEl.querySelector(".dropzone__prompt").hidden = true;
 }
 
 function init() {
   // Hide flow wiring.
-  wireDropzone($("hide-drop"), $("hide-file"), (f) => {
+  wireDropzone($("hide-drop"), $("hide-file"), async (f) => {
     hideState.file = f;
     setFileInfo($("hide-file-info"), $("hide-drop"), f);
+    hideState.dims = await imageDims(f);
+    setFileInfo($("hide-file-info"), $("hide-drop"), f, hideState.dims);
+    updateDownscaleOptions(hideState.dims); // may reset the choice to Original
     refreshCapacity();
   });
   $("hide-secret").addEventListener("input", () => { updateCounter(); updateHideReady(); });
