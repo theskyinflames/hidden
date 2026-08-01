@@ -56,14 +56,14 @@ same `app` handlers. Changes to `internal/app` / `internal/lib` made for WASM
 must stay backward-compatible for the CLI, and its existing tests must stay
 green. If a change would break the CLI, it's the wrong change.
 
-## The JS API contract (freeze before building the UI)
+## The JS API contract (frozen)
 
 The WASM module exposes exactly two functions. Everything the UI touches is
 `Uint8Array`; the UI never sees crypto.
 
 ```
-hidden.hide(image: Uint8Array, secret: Uint8Array, seed: Uint8Array, opts?) -> Uint8Array  // stego PNG bytes
-hidden.reveal(image: Uint8Array, seed: Uint8Array) -> Uint8Array                            // secret bytes
+hidden.hide(image: Uint8Array, secret: Uint8Array, seed: Uint8Array, opts?) -> Promise<HideResult>
+hidden.reveal(image: Uint8Array, seed: Uint8Array) -> Promise<RevealResult>
 ```
 
 - `opts` may carry `maxDimension` (downscale before hiding) and the Argon2
@@ -71,6 +71,12 @@ hidden.reveal(image: Uint8Array, seed: Uint8Array) -> Uint8Array                
 - Errors map to the existing sentinels (`ErrWrongSeed`, `ErrUnknownFormat`,
   `ErrCapacity`, …) surfaced as structured JS errors — preserving the unified
   "wrong seed or corrupted image" no-oracle behaviour.
+
+**The full contract is frozen in [WASM_API.md](WASM_API.md)** — result/error
+shapes, the stable error `code` table, `HideOpts`, the two-layer (Promise on the
+main thread, sync inside the Web Worker) split, and the no-oracle rules the UI
+must preserve. Code the real adapter and the UI against that document; changing
+it is a version bump, not an edit.
 
 ## Risks to measure first (the spike)
 
@@ -121,15 +127,19 @@ Not expected to be blockers, but measured numbers should precede the UI.
 
 ## To-do
 
-- [ ] Spike: `GOOS=js GOARCH=wasm` build of a minimal `hide`/`reveal`, plus
-      `wasm_exec.js` glue and a bare test page.
-- [ ] Measure & record: binary size (raw + gzipped), Argon2 time on desktop and
-      a mid/low-end phone, peak memory.
+- [x] Spike: `GOOS=js GOARCH=wasm` build of a minimal `hide`/`reveal`, plus
+      `wasm_exec.js` glue and a bare test page. *(#21, in `spike/wasm/`)*
+- [~] Measure & record: binary size (raw + gzipped), Argon2 time on desktop and
+      a mid/low-end phone, peak memory. *(desktop done — see
+      `spike/wasm/README.md`; **mobile numbers still pending** — needs a physical
+      device via `spike/wasm/index.html`, which now also prints WASM linear
+      memory.)*
 - [ ] Decide Argon2 params for the web target from those numbers (may differ
       from the CLI default; note that the header persists per-image params, so
-      differing defaults still decode).
-- [ ] Freeze the JS API contract (`hide`/`reveal` signatures, `opts`, error
-      shape).
+      differing defaults still decode). *(blocked on the pending mobile numbers
+      above.)*
+- [x] Freeze the JS API contract (`hide`/`reveal` signatures, `opts`, error
+      shape). *(frozen in [WASM_API.md](WASM_API.md).)*
 - [ ] Implement `cmd/hidden-wasm`: `syscall/js` glue → `lib.DecodeImage` →
       `app.HideHandler`/`RevealHandler` → `lib.EncodeImage` → bytes to JS.
 - [ ] Map `lib` sentinel errors to structured JS errors (keep the unified
