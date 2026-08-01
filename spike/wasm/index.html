@@ -57,12 +57,19 @@
           r.readAsArrayBuffer(f);
         });
 
+      let wasmInstance;
+      const memMiB = () =>
+        wasmInstance && wasmInstance.exports.mem
+          ? Math.round(wasmInstance.exports.mem.buffer.byteLength / (1024 * 1024))
+          : "?";
+
       (async () => {
         const go = new Go();
         const { instance } = await WebAssembly.instantiateStreaming(
           fetch("app.wasm"),
           go.importObject,
         );
+        wasmInstance = instance;
         go.run(instance);
         while (!globalThis.hiddenHide) await new Promise((r) => setTimeout(r, 10));
         document.getElementById("status").textContent = "WASM ready.";
@@ -78,7 +85,7 @@
             const r = globalThis.hiddenHide(img, secret, seed);
             const wall = Math.round(performance.now() - t);
             if (!r.ok) return log("hide error: " + r.error);
-            log(`hide: ${wall} ms wall (Argon2 ${r.deriveMs} ms), stego ${r.data.length} bytes`);
+            log(`hide: ${wall} ms wall (Argon2 ${r.deriveMs} ms), stego ${r.data.length} bytes, wasm mem ${memMiB()} MiB`);
             const blob = new Blob([r.data], { type: "image/png" });
             const a = document.createElement("a");
             a.href = URL.createObjectURL(blob);
@@ -97,7 +104,7 @@
             const r = globalThis.hiddenReveal(img, seed);
             const wall = Math.round(performance.now() - t);
             if (!r.ok) return log("reveal error: " + r.error);
-            log(`reveal: ${wall} ms wall, secret = ${new TextDecoder().decode(r.data)}`);
+            log(`reveal: ${wall} ms wall, secret = ${new TextDecoder().decode(r.data)}, wasm mem ${memMiB()} MiB`);
           } catch (e) {
             log("reveal error: " + e.message);
           }
