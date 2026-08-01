@@ -1,8 +1,10 @@
 # Step 1 — WebAssembly library
 
 Plan for compiling the `hide`/`reveal` use cases to WebAssembly so they run
-**entirely in the user's browser**. Design/plan document — nothing implemented
-yet.
+**entirely in the user's browser**. The adapter now exists (`cmd/hidden-wasm`,
+built with `make wasm`) implementing the frozen [WASM_API.md](WASM_API.md)
+contract; what remains is the Web Worker harness, the in-browser round-trip
+smoke test, and the deferred mobile-params decision (see the to-do below).
 
 ## What this step means
 
@@ -140,16 +142,22 @@ Not expected to be blockers, but measured numbers should precede the UI.
       above.)*
 - [x] Freeze the JS API contract (`hide`/`reveal` signatures, `opts`, error
       shape). *(frozen in [WASM_API.md](WASM_API.md).)*
-- [ ] Implement `cmd/hidden-wasm`: `syscall/js` glue → `lib.DecodeImage` →
+- [x] Implement `cmd/hidden-wasm`: `syscall/js` glue → `lib.DecodeImage` →
       `app.HideHandler`/`RevealHandler` → `lib.EncodeImage` → bytes to JS.
-- [ ] Map `lib` sentinel errors to structured JS errors (keep the unified
-      wrong-seed/corrupted message; no oracle).
+- [x] Map `lib` sentinel errors to structured JS errors (keep the unified
+      wrong-seed/corrupted message; no oracle). *(`mapping.go` — the
+      JS-independent core, host-unit-tested in `mapping_test.go`.)*
 - [ ] Run derivation in a Web Worker; define the postMessage protocol
       (request/response + progress).
-- [ ] Zero/scrub owned byte buffers where possible; document residual limits.
-- [ ] Build/release tooling: reproducible WASM build target in the Makefile;
-      decide binary hosting/compression (gzip/brotli) and caching.
-- [ ] Smoke test hide→reveal round-trip in-browser against the same vectors the
-      Go tests use.
+- [~] Zero/scrub owned byte buffers where possible; document residual limits.
+      *(adapter wipes the secret & seed it copies in; the reveal plaintext must
+      cross back to JS, so it can't be pre-wiped — residual limits in
+      [WASM_API.md](WASM_API.md).)*
+- [~] Build/release tooling: reproducible WASM build target in the Makefile
+      (`make wasm`) — done; binary hosting/compression (gzip/brotli) + caching
+      still to decide.
+- [~] Smoke test hide/reveal round-trip in-browser against the same vectors the
+      Go tests use. *(JS-independent core unit-tested on the host; the full
+      in-browser/Node round-trip still pending — no JS runtime on the dev box.)*
 - [ ] Keep `cmd/hidden` working: its tests stay green and any `internal/app` /
       `internal/lib` change made for WASM remains backward-compatible for the CLI.
