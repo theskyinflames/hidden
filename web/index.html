@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>hidden — hide a secret in a photo</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <h1>hidden</h1>
+      <p class="tagline">
+        Hide an encrypted secret inside an ordinary photo — entirely in your
+        browser. Nothing you type ever leaves this tab.
+      </p>
+      <p id="status" class="status status--loading" role="status">Loading…</p>
+    </header>
+
+    <nav class="tabs" aria-label="Choose an action">
+      <button class="tab" id="tab-hide" data-panel="panel-hide" aria-selected="true">Hide a secret</button>
+      <button class="tab" id="tab-reveal" data-panel="panel-reveal" aria-selected="false">Reveal a secret</button>
+    </nav>
+
+    <!-- ================= HIDE ================= -->
+    <main>
+      <section class="panel" id="panel-hide" aria-labelledby="tab-hide">
+        <ol class="steps">
+          <li>
+            <label class="field-label" for="hide-file">1 — Carrier photo (PNG or JPEG)</label>
+            <div class="dropzone" id="hide-drop" tabindex="0" role="button"
+                 aria-label="Choose or drop a carrier image">
+              <input type="file" id="hide-file" accept="image/png,image/jpeg" hidden />
+              <div class="dropzone__prompt">
+                <strong>Drop an image here</strong> or click to choose
+              </div>
+              <div class="dropzone__info" id="hide-file-info" hidden></div>
+            </div>
+          </li>
+
+          <li>
+            <label class="field-label" for="hide-secret">2 — Secret to hide</label>
+            <textarea id="hide-secret" rows="3" autocomplete="off" spellcheck="false"
+                      placeholder="e.g. your wallet seed phrase"></textarea>
+            <p class="counter" id="hide-secret-counter">
+              <span id="hide-secret-used">0</span> bytes
+              <span id="hide-secret-max" class="counter__max">· choose a carrier photo to see the maximum</span>
+            </p>
+          </li>
+
+          <li>
+            <label class="field-label" for="hide-seed">3 — Passphrase (you'll need it to reveal)</label>
+            <input type="password" id="hide-seed" autocomplete="off" placeholder="Passphrase" />
+            <input type="password" id="hide-seed-confirm" autocomplete="off"
+                   placeholder="Confirm passphrase" class="mt" />
+          </li>
+
+          <li>
+            <details class="advanced">
+              <summary>Advanced options</summary>
+              <div class="field-head mt">
+                <label class="field-label" for="hide-maxdim">Downscale so neither side exceeds (px)</label>
+                <button type="button" class="help-toggle" aria-expanded="false"
+                        aria-controls="maxdim-help" aria-label="How does downscale work?">?</button>
+              </div>
+              <p class="help" id="maxdim-help" hidden>
+                Shrinks the carrier photo before hiding — keeping its aspect ratio, so its longest
+                side is capped to the size you pick. A PNG's file size grows with its pixel count, so
+                a smaller carrier makes a much smaller output. The trade-off: fewer pixels means less
+                room, so the <strong>maximum secret size drops</strong> (watch the counter above).
+                Choose <strong>Original</strong> to keep the full size. Downscale too far and hiding
+                will tell you the secret no longer fits.
+                <br />Available sizes: <code>Original</code>, <code>2048</code>, <code>1024</code>,
+                <code>512</code>, <code>256</code>, or <code>128</code> px. It only ever shrinks —
+                sizes larger than your photo are greyed out.
+              </p>
+              <select id="hide-maxdim">
+                <option value="0" selected>Original size (no downscale)</option>
+                <option value="2048">2048 px</option>
+                <option value="1024">1024 px</option>
+                <option value="512">512 px</option>
+                <option value="256">256 px</option>
+                <option value="128">128 px</option>
+              </select>
+
+              <fieldset class="argon">
+                <legend>Argon2 cost (higher = slower, stronger)</legend>
+                <label>Memory (MiB) <input type="number" id="hide-argon-mem" min="1" max="4096" placeholder="256" /></label>
+                <label>Passes <input type="number" id="hide-argon-time" min="1" placeholder="3" /></label>
+                <label>Threads <input type="number" id="hide-argon-threads" min="1" max="255" placeholder="4" /></label>
+              </fieldset>
+            </details>
+          </li>
+        </ol>
+
+        <div class="actions">
+          <button class="btn btn--primary" id="hide-run" disabled>Hide secret</button>
+          <button class="btn" id="hide-clear" type="button">Clear</button>
+        </div>
+
+        <p class="msg" id="hide-msg" role="status" hidden></p>
+
+        <div class="result" id="hide-result" hidden>
+          <p class="result__ok">✓ Done. Your photo now carries the secret — the change is invisible (±1 per pixel).</p>
+          <a class="btn btn--primary" id="hide-download" download="hidden.png">Download PNG</a>
+          <p class="note">
+            The output is always a <strong>PNG</strong> (saving as JPEG would destroy the
+            hidden data). Keep this file — the same passphrase gets your secret back.
+          </p>
+        </div>
+      </section>
+
+      <!-- ================= REVEAL ================= -->
+      <section class="panel" id="panel-reveal" aria-labelledby="tab-reveal" hidden>
+        <ol class="steps">
+          <li>
+            <label class="field-label" for="reveal-file">1 — Stego PNG</label>
+            <div class="dropzone" id="reveal-drop" tabindex="0" role="button"
+                 aria-label="Choose or drop a stego PNG">
+              <input type="file" id="reveal-file" accept="image/png" hidden />
+              <div class="dropzone__prompt">
+                <strong>Drop the PNG here</strong> or click to choose
+              </div>
+              <div class="dropzone__info" id="reveal-file-info" hidden></div>
+            </div>
+          </li>
+
+          <li>
+            <label class="field-label" for="reveal-seed">2 — Passphrase</label>
+            <input type="password" id="reveal-seed" autocomplete="off" placeholder="Passphrase" />
+          </li>
+        </ol>
+
+        <div class="actions">
+          <button class="btn btn--primary" id="reveal-run" disabled>Reveal secret</button>
+          <button class="btn" id="reveal-clear" type="button">Clear</button>
+        </div>
+
+        <p class="msg" id="reveal-msg" role="status" hidden></p>
+
+        <div class="result" id="reveal-result" hidden>
+          <p class="result__warn">⚠ This is your secret. Anyone who sees it has it. Clear it when done.</p>
+          <button class="btn" id="reveal-toggle" type="button" aria-expanded="false"
+                  aria-controls="reveal-secret">Show secret</button>
+          <pre class="secret secret--masked" id="reveal-secret" aria-label="recovered secret"
+               data-shown="0">•••••• hidden — click “Show secret”</pre>
+          <div class="actions">
+            <button class="btn" id="reveal-copy" type="button">Copy</button>
+            <button class="btn" id="reveal-download-secret" type="button">Download .txt</button>
+            <button class="btn" id="reveal-hide-secret" type="button">Clear now</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="caveats">
+      <h2>What this does and doesn't guarantee</h2>
+      <ul>
+        <li><strong>Local only.</strong> The crypto runs in your browser; the passphrase, secret, and image never touch a network.</li>
+        <li><strong>Wiping is best-effort.</strong> In a browser we can't fully scrub memory the way a native tool can — treat this honestly.</li>
+        <li><strong>PNG output only.</strong> Don't rename it to <code>.jpg</code>; lossy compression would destroy the hidden bits.</li>
+        <li><strong>Scope.</strong> This hides <em>where</em> the secret is and keeps it unreadable without the passphrase; it does not promise to hide that <em>something</em> is embedded from advanced steganalysis.</li>
+      </ul>
+    </footer>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

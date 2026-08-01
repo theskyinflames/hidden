@@ -23,10 +23,12 @@ hidden.wasm          cmd/hidden-wasm  →  internal/app  →  internal/lib
 
 | File | Committed? | What |
 | --- | --- | --- |
+| `index.html` / `styles.css` / `app.js` | yes | the UI (Step 2, [UI.md](../UI.md)) — imports `hidden.js` |
 | `hidden.js` | yes | main-thread API (`hide` / `reveal` / `ready`) |
 | `hidden.worker.js` | yes | the Web Worker; loads and drives the wasm |
 | `hidden.wasm` | no (built) | `make wasm` → `GOOS=js GOARCH=wasm` build of `cmd/hidden-wasm` |
 | `wasm_exec.js` | no (built) | copied by `make wasm` from this Go toolchain's `$GOROOT/lib/wasm/` |
+| `smoke.html` | no (throwaway) | headless harness smoke page (gitignored) |
 
 `hidden.wasm` and `wasm_exec.js` are build outputs (gitignored) so the committed
 JS never drifts from the Go module or the toolchain. Regenerate both with:
@@ -40,7 +42,7 @@ make wasm
 ```sh
 make wasm                 # produces web/hidden.wasm and web/wasm_exec.js
 python3 -m http.server 8000 --directory web
-# then import ./hidden.js from a page served at http://localhost:8000/
+# open http://localhost:8000/  → the Hide / Reveal UI (index.html)
 ```
 
 `wasm_exec.js` must come from the **same toolchain** that built `hidden.wasm` —
@@ -62,16 +64,19 @@ This is an implementation detail of the wrapper — the UI never sees it, only t
 **Main → worker, request:**
 
 ```js
-{ id: number, op: "hide",   image: Uint8Array, secret: Uint8Array, seed: Uint8Array, opts?: HideOpts }
-{ id: number, op: "reveal", image: Uint8Array, seed: Uint8Array }
+{ id: number, op: "hide",     image: Uint8Array, secret: Uint8Array, seed: Uint8Array, opts?: HideOpts }
+{ id: number, op: "reveal",   image: Uint8Array, seed: Uint8Array }
+{ id: number, op: "capacity", image: Uint8Array, opts?: { maxDimension?: number } }
 ```
 
 **Worker → main, response** (the raw export's return value, forwarded verbatim
-with the same `id`; on success `data.buffer` is transferred back to avoid a copy):
+with the same `id`; on success a `data.buffer`, when present, is transferred back
+to avoid a copy):
 
 ```js
-{ id, ok: true,  data: Uint8Array, deriveMs: number }
-{ id, ok: false, code: string, message: string }      // code per WASM_API.md
+{ id, ok: true,  data: Uint8Array, deriveMs: number }  // hide / reveal
+{ id, ok: true,  maxBytes: number }                    // capacity
+{ id, ok: false, code: string, message: string }       // code per WASM_API.md
 ```
 
 Inputs are passed by **structured clone** (copied, not transferred) so a call

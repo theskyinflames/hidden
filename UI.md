@@ -1,8 +1,10 @@
 # Step 2 — Web UI
 
-Plan for the browser UI that drives the WASM library from
-[WASM.md](WASM.md). Design/plan document — nothing implemented yet. Depends on
-Step 1 (the frozen JS API contract).
+The browser UI that drives the WASM library from [WASM.md](WASM.md). A first
+implementation now exists in `web/` (`index.html` + `styles.css` + `app.js`,
+plain HTML + ES-module JS); this document is both the original plan and the
+running checklist (see the to-do). Built on Step 1 (the frozen JS API contract
+and the `hidden.*` Web Worker harness).
 
 ## What this step means
 
@@ -89,24 +91,31 @@ Worker**, so the UI thread stays responsive.
 
 ## To-do
 
-- [ ] Wireframes for Hide and Reveal (incl. advanced options, progress, result).
-- [ ] Static scaffold (HTML/TS build) with no runtime network dependency.
-- [ ] WASM load + Web Worker bootstrap; "ready" / loading state for the large
-      binary.
-- [ ] Image input: file picker + drag-and-drop; validate type/size client-side
-      before handing bytes to WASM.
-- [ ] Hide flow: secret + masked/confirmed seed → `hidden.hide` → download PNG.
-- [ ] Reveal flow: stego PNG + masked seed → `hidden.reveal` → show/copy/download
-      secret.
-- [ ] Advanced options: `maxDimension` downscale, Argon2 cost, with sane
-      defaults and explanations.
-- [ ] Progress UI during derivation (seconds); disable double-submit.
-- [ ] Error handling mapped from WASM errors; preserve the unified wrong-seed
-      message (no oracle).
-- [ ] Clear sensitive state on close/navigation; `autocomplete=off`; no secret
-      in history/DOM after use.
-- [ ] Offline/PWA packaging; audit for zero runtime network calls.
-- [ ] Honest caveat copy (best-effort wiping, PNG-only output, steganalysis
-      scope).
+Implemented as plain HTML + ES-module JS (no build step / npm), served from
+`web/` alongside the harness. `index.html` + `styles.css` + `app.js`.
+
+- [x] Wireframes for Hide and Reveal — realised directly as the `web/index.html`
+      layout (tabs, dropzones, advanced `<details>`, progress, result).
+- [x] Static scaffold (HTML/JS) with no runtime network dependency — no CDN,
+      external fonts, or fetches beyond the same-origin wasm/worker.
+- [x] WASM load + Web Worker bootstrap; "ready" / loading state — the header
+      status gates on `hidden.ready`.
+- [x] Image input: file picker + drag-and-drop; `accept` type filtering.
+- [x] Hide flow: secret + masked/confirmed seed → `hidden.hide` → download PNG.
+- [x] Reveal flow: stego PNG + masked seed → `hidden.reveal` → show/copy/download
+      secret, behind a "handle carefully" treatment.
+- [x] Advanced options: `maxDimension` downscale + Argon2 cost, with defaults
+      shown as placeholders.
+- [x] Progress UI during derivation (busy spinner); double-submit disabled.
+- [x] Error handling mapped from WASM errors; unified wrong-seed/format message
+      (no oracle); capacity/decode get actionable copy.
+- [x] Clear sensitive state on tab switch / `beforeunload` / Clear buttons;
+      `autocomplete=off`. *(In-DOM secret is cleared on demand; residual DOM/GC
+      copies are the documented best-effort limit.)*
+- [~] Offline/PWA packaging; audit for zero runtime network calls. *(No runtime
+      network calls today; the service-worker/manifest PWA wrapper is still to
+      add.)*
+- [x] Honest caveat copy (best-effort wiping, PNG-only output, steganalysis
+      scope) — the page footer.
 - [ ] Cross-browser + mobile testing (perf and memory from
-      [WASM.md](WASM.md) risks).
+      [WASM.md](WASM.md) risks) — pending real devices.

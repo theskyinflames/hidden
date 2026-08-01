@@ -50,6 +50,21 @@ func Capacity(img *image.NRGBA) int {
 	return int(availBits / 8)
 }
 
+// MaxSecretBytes returns the largest plaintext secret, in bytes, that Embed can
+// hide inside img. It inverts the transform Encrypt applies: the plaintext is
+// PKCS#7-padded up to the next paddingBlock boundary (always growing, by a full
+// block when already aligned) and then sealed, adding a chacha20poly1305.Overhead
+// tag. So a secret of length L needs ((L/paddingBlock)+1)*paddingBlock + Overhead
+// ciphertext bytes; the largest L whose ciphertext still fits Capacity is one
+// byte short of the last whole block that fits.
+func MaxSecretBytes(img *image.NRGBA) int {
+	usable := Capacity(img) - chacha20poly1305.Overhead
+	if usable < paddingBlock {
+		return 0
+	}
+	return usable/paddingBlock*paddingBlock - 1
+}
+
 // Embed writes the versioned header and salt at a fixed, seed-independent
 // location and the (length‖nonce‖ciphertext) payload at a permKey-derived
 // pseudo-random location. Without permKey, an observer can tell an image came

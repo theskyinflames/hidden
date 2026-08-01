@@ -35,7 +35,23 @@ import (
 func main() {
 	js.Global().Set("hiddenHide", js.FuncOf(hide))
 	js.Global().Set("hiddenReveal", js.FuncOf(reveal))
+	js.Global().Set("hiddenCapacity", js.FuncOf(capacity))
 	select {} // keep the Go runtime alive so the exported funcs stay callable
+}
+
+// capacity(image, opts?) -> {ok:true, maxBytes} | {ok:false, code, message}.
+// maxBytes is the largest secret (plaintext) that hide can embed in image after
+// applying opts.maxDimension — so the UI can show a live limit before hiding.
+func capacity(_ js.Value, args []js.Value) any {
+	if len(args) < 1 {
+		return fail("INVALID_ARGS", "capacity(image, opts?) requires an image")
+	}
+	img, err := decode(args[0])
+	if err != nil {
+		return failErr(err)
+	}
+	img = lib.Downscale(img, maxDimFromOpts(argAt(args, 1)))
+	return map[string]any{"ok": true, "maxBytes": lib.MaxSecretBytes(img)}
 }
 
 // hide(image, secret, seed, opts?) -> {ok:true, data, deriveMs}
@@ -129,11 +145,9 @@ func parseHideOpts(opts js.Value) (maxDim int, params lib.KDFParams, err error) 
 	memMiB := def.Memory / 1024
 	timePasses := def.Time
 	threads := uint32(def.Threads)
+	maxDim = maxDimFromOpts(opts)
 
 	if opts.Type() == js.TypeObject {
-		if md := opts.Get("maxDimension"); md.Type() == js.TypeNumber {
-			maxDim = md.Int()
-		}
 		if a := opts.Get("argon"); a.Type() == js.TypeObject {
 			if v := a.Get("memoryMiB"); v.Type() == js.TypeNumber {
 				memMiB = uint32(v.Int())
@@ -165,6 +179,16 @@ func bytesToJS(b []byte) js.Value {
 	a := js.Global().Get("Uint8Array").New(len(b))
 	js.CopyBytesToJS(a, b)
 	return a
+}
+
+// maxDimFromOpts reads opts.maxDimension (0 / absent = no downscale).
+func maxDimFromOpts(opts js.Value) int {
+	if opts.Type() == js.TypeObject {
+		if md := opts.Get("maxDimension"); md.Type() == js.TypeNumber {
+			return md.Int()
+		}
+	}
+	return 0
 }
 
 // argAt returns args[i] or a JS undefined value when i is out of range, so

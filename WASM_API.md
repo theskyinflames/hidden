@@ -65,6 +65,11 @@ hidden.reveal(
   seed: Uint8Array,           // the passphrase
 ): Promise<RevealResult>
 
+hidden.capacity(              // additive to v1 (new function, no existing signature changed)
+  image: Uint8Array,          // carrier PNG or JPEG bytes
+  opts?: { maxDimension?: number },
+): Promise<{ maxBytes: number }>  // largest secret that hide can embed after downscaling
+
 hidden.ready: Promise<void>   // resolves once the WASM module is loaded & callable
 ```
 
