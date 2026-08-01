@@ -1,0 +1,280 @@
+// app.js — the UI layer (Step 2, UI.md). Presentation only: it collects bytes,
+// calls the hidden.* API, and renders results. No crypto or steganography lives
+// here — that's all behind hidden.hide / hidden.reveal (see WASM_API.md).
+
+import hidden from "./hidden.js";
+
+const $ = (id) => document.getElementById(id);
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+// --- friendly, no-oracle error copy -----------------------------------------
+
+// Reveal must not leak *why* it failed: a wrong passphrase, a tampered image,
+// and an unrecognised format all collapse to one generic message (WASM_API.md).
+// Only the actionable, non-secret failures get specific copy.
+const GENERIC_REVEAL = "Wrong passphrase, or the image is corrupted or not a hidden image.";
+
+function friendlyError(err, flow) {
+  switch (err.code) {
+    case "CAPACITY":
+      return "That carrier is too small for this secret. Use a larger image, or reduce the downscale size.";
+    case "DECODE":
+      return flow === "reveal"
+        ? "That file isn't a valid PNG."
+        : "That file isn't a valid PNG or JPEG.";
+    case "IMAGE_TOO_LARGE":
+      return "That image is too large to process.";
+    case "INVALID_ARGS":
+      return err.message || "Please check the values you entered.";
+    case "WRONG_SEED":
+    case "UNKNOWN_FORMAT":
+    case "UNSUPPORTED_VERSION":
+      return GENERIC_REVEAL;
+    default:
+      return "Something went wrong. Please try again.";
+  }
+}
+
+// --- small DOM helpers -------------------------------------------------------
+
+function showMsg(el, text, kind) {
+  el.textContent = text;
+  el.className = "msg msg--" + kind;
+  el.hidden = false;
+}
+function hideEl(el) { el.hidden = true; }
+
+function fmtBytes(n) {
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(0) + " KB";
+  return (n / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(new Uint8Array(r.result));
+    r.onerror = () => reject(r.error);
+    r.readAsArrayBuffer(file);
+  });
+}
+
+async function withBusy(btn, label, fn) {
+  const prev = btn.textContent;
+  btn.disabled = true;
+  btn.classList.add("is-busy");
+  btn.setAttribute("aria-label", label);
+  try {
+    return await fn();
+  } finally {
+    btn.classList.remove("is-busy");
+    btn.textContent = prev;
+    btn.disabled = false;
+    btn.removeAttribute("aria-label");
+  }
+}
+
+// Wire a dropzone <div> + hidden <input type=file> to a callback(file).
+function wireDropzone(zone, input, onFile) {
+  const pick = () => input.click();
+  zone.addEventListener("click", pick);
+  zone.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); }
+  });
+  input.addEventListener("change", () => { if (input.files[0]) onFile(input.files[0]); });
+  ["dragenter", "dragover"].forEach((ev) =>
+    zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add("is-dragover"); }));
+  ["dragleave", "drop"].forEach((ev) =>
+    zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove("is-dragover"); }));
+  zone.addEventListener("drop", (e) => {
+    const f = e.dataTransfer.files[0];
+    if (f) { input.files = e.dataTransfer.files; onFile(f); }
+  });
+}
+
+// --- hide flow ---------------------------------------------------------------
+
+const hideState = { file: null, url: null };
+
+function buildOpts() {
+  const opts = {};
+  const maxDim = parseInt($("hide-maxdim").value, 10);
+  if (Number.isFinite(maxDim) && maxDim > 0) opts.maxDimension = maxDim;
+
+  const argon = {};
+  const mem = parseInt($("hide-argon-mem").value, 10);
+  const time = parseInt($("hide-argon-time").value, 10);
+  const threads = parseInt($("hide-argon-threads").value, 10);
+  if (Number.isFinite(mem)) argon.memoryMiB = mem;
+  if (Number.isFinite(time)) argon.time = time;
+  if (Number.isFinite(threads)) argon.threads = threads;
+  if (Object.keys(argon).length) opts.argon = argon;
+
+  return Object.keys(opts).length ? opts : undefined;
+}
+
+function updateHideReady() {
+  $("hide-run").disabled = !(hideState.file && $("hide-secret").value && $("hide-seed").value);
+}
+
+async function runHide() {
+  hideEl($("hide-result"));
+  const secretText = $("hide-secret").value;
+  const seedText = $("hide-seed").value;
+
+  if (seedText !== $("hide-seed-confirm").value) {
+    showMsg($("hide-msg"), "The two passphrases don't match.", "error");
+    return;
+  }
+  hideEl($("hide-msg"));
+
+  let image, secret, seed, result;
+  try {
+    image = await readFile(hideState.file);
+    secret = enc.encode(secretText);
+    seed = enc.encode(seedText);
+    result = await withBusy($("hide-run"), "Hiding…", () =>
+      hidden.hide(image, secret, seed, buildOpts()));
+  } catch (err) {
+    showMsg($("hide-msg"), friendlyError(err, "hide"), "error");
+    return;
+  }
+
+  if (hideState.url) URL.revokeObjectURL(hideState.url);
+  const blob = new Blob([result.data], { type: "image/png" });
+  hideState.url = URL.createObjectURL(blob);
+  const dl = $("hide-download");
+  dl.href = hideState.url;
+  dl.download = (hideState.file.name.replace(/\.[^.]+$/, "") || "hidden") + "-hidden.png";
+  showMsg($("hide-msg"), `Key derived in ${(result.deriveMs / 1000).toFixed(1)}s.`, "info");
+  $("hide-result").hidden = false;
+}
+
+function clearHide() {
+  $("hide-secret").value = "";
+  $("hide-seed").value = "";
+  $("hide-seed-confirm").value = "";
+  $("hide-file").value = "";
+  hideState.file = null;
+  $("hide-file-info").hidden = true;
+  $("hide-drop").querySelector(".dropzone__prompt").hidden = false;
+  if (hideState.url) { URL.revokeObjectURL(hideState.url); hideState.url = null; }
+  hideEl($("hide-msg"));
+  hideEl($("hide-result"));
+  updateHideReady();
+}
+
+// --- reveal flow -------------------------------------------------------------
+
+const revealState = { file: null };
+
+function updateRevealReady() {
+  $("reveal-run").disabled = !(revealState.file && $("reveal-seed").value);
+}
+
+async function runReveal() {
+  hideEl($("reveal-result"));
+  hideEl($("reveal-msg"));
+
+  let image, seed, result;
+  try {
+    image = await readFile(revealState.file);
+    seed = enc.encode($("reveal-seed").value);
+    result = await withBusy($("reveal-run"), "Revealing…", () =>
+      hidden.reveal(image, seed));
+  } catch (err) {
+    showMsg($("reveal-msg"), friendlyError(err, "reveal"), "error");
+    return;
+  }
+
+  $("reveal-secret").textContent = dec.decode(result.data);
+  $("reveal-result").hidden = false;
+}
+
+function clearRevealSecret() {
+  $("reveal-secret").textContent = "";
+  hideEl($("reveal-result"));
+}
+
+function clearReveal() {
+  $("reveal-seed").value = "";
+  $("reveal-file").value = "";
+  revealState.file = null;
+  $("reveal-file-info").hidden = true;
+  $("reveal-drop").querySelector(".dropzone__prompt").hidden = false;
+  hideEl($("reveal-msg"));
+  clearRevealSecret();
+  updateRevealReady();
+}
+
+// --- tabs --------------------------------------------------------------------
+
+function selectTab(tabId) {
+  for (const tab of document.querySelectorAll(".tab")) {
+    const on = tab.id === tabId;
+    tab.setAttribute("aria-selected", String(on));
+    $(tab.dataset.panel).hidden = !on;
+  }
+  // Switching away from a flow clears its sensitive state.
+  if (tabId === "tab-hide") clearReveal();
+  else clearHide();
+}
+
+// --- bootstrap ---------------------------------------------------------------
+
+function setFileInfo(infoEl, dropEl, file) {
+  infoEl.textContent = `${file.name} — ${fmtBytes(file.size)}`;
+  infoEl.hidden = false;
+  dropEl.querySelector(".dropzone__prompt").hidden = true;
+}
+
+function init() {
+  // Hide flow wiring.
+  wireDropzone($("hide-drop"), $("hide-file"), (f) => {
+    hideState.file = f;
+    setFileInfo($("hide-file-info"), $("hide-drop"), f);
+    updateHideReady();
+  });
+  $("hide-secret").addEventListener("input", updateHideReady);
+  $("hide-seed").addEventListener("input", updateHideReady);
+  $("hide-run").addEventListener("click", runHide);
+  $("hide-clear").addEventListener("click", clearHide);
+
+  // Reveal flow wiring.
+  wireDropzone($("reveal-drop"), $("reveal-file"), (f) => {
+    revealState.file = f;
+    setFileInfo($("reveal-file-info"), $("reveal-drop"), f);
+    updateRevealReady();
+  });
+  $("reveal-seed").addEventListener("input", updateRevealReady);
+  $("reveal-run").addEventListener("click", runReveal);
+  $("reveal-clear").addEventListener("click", clearReveal);
+  $("reveal-hide-secret").addEventListener("click", clearRevealSecret);
+  $("reveal-copy").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("reveal-secret").textContent); } catch { /* clipboard blocked */ }
+  });
+  $("reveal-download-secret").addEventListener("click", () => {
+    const blob = new Blob([$("reveal-secret").textContent], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "secret.txt"; a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  // Tabs.
+  for (const tab of document.querySelectorAll(".tab")) {
+    tab.addEventListener("click", () => selectTab(tab.id));
+  }
+
+  // Best-effort: drop sensitive fields if the page is being unloaded.
+  window.addEventListener("beforeunload", () => { clearHide(); clearReveal(); });
+
+  // Gate the UI on the wasm module being ready.
+  hidden.ready.then(
+    () => { $("status").textContent = "Ready — runs entirely in this tab."; $("status").className = "status status--ready"; },
+    (err) => { $("status").textContent = "Failed to load: " + (err.message || err); $("status").className = "status status--error"; },
+  );
+}
+
+init();
