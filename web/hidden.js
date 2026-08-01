@@ -48,7 +48,10 @@ function start() {
     pending.delete(msg.id);
 
     if (msg.ok) {
-      entry.resolve({ data: msg.data, deriveMs: msg.deriveMs });
+      // Resolve with the result fields (hide/reveal: { data, deriveMs };
+      // capacity: { maxBytes }), dropping the transport envelope.
+      const { id, ok, ...result } = msg;
+      entry.resolve(result);
     } else {
       const err = new Error(msg.message);
       err.code = msg.code;
@@ -91,8 +94,14 @@ export function reveal(image, seed) {
   return call("reveal", { image, seed });
 }
 
+// capacity reports the largest secret (in bytes) that hide can embed in `image`
+// after applying opts.maxDimension — resolves to { maxBytes }.
+export function capacity(image, opts) {
+  return call("capacity", { image, opts });
+}
+
 // ready resolves once the module is loaded and callable. Accessing it (or
 // calling hide/reveal) starts the worker.
 export const ready = (start(), readyPromise);
 
-export default { hide, reveal, ready };
+export default { hide, reveal, capacity, ready };
