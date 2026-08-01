@@ -65,12 +65,12 @@ body {
 .field-label { display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.95rem; }
 .mt { margin-top: 0.5rem; }
 
-input[type="password"], input[type="number"], textarea {
+input[type="password"], input[type="number"], textarea, select {
   width: 100%; padding: 0.55rem 0.65rem; font: inherit; color: var(--text);
   background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
 }
 textarea { resize: vertical; }
-input:focus, textarea:focus, .dropzone:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+input:focus, textarea:focus, select:focus, .dropzone:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .dropzone {
   border: 2px dashed var(--border); border-radius: var(--radius); padding: 1.25rem;

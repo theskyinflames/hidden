@@ -206,7 +206,7 @@ function clearHide() {
   $("hide-seed").value = "";
   $("hide-seed-confirm").value = "";
   $("hide-file").value = "";
-  $("hide-maxdim").value = "";
+  $("hide-maxdim").value = "0";
   hideState.file = null;
   hideState.maxBytes = null;
   $("hide-file-info").hidden = true;
@@ -308,13 +308,9 @@ function init() {
   });
   $("hide-secret").addEventListener("input", () => { updateCounter(); updateHideReady(); });
   $("hide-seed").addEventListener("input", updateHideReady);
-  // Downscaling changes the carrier's capacity, so recompute the max (debounced
-  // while typing).
-  let maxDimTimer;
-  $("hide-maxdim").addEventListener("input", () => {
-    clearTimeout(maxDimTimer);
-    maxDimTimer = setTimeout(refreshCapacity, 250);
-  });
+  // Downscaling changes the carrier's capacity, so recompute the max when the
+  // chosen size changes.
+  $("hide-maxdim").addEventListener("change", refreshCapacity);
   $("hide-run").addEventListener("click", runHide);
   $("hide-clear").addEventListener("click", clearHide);
 

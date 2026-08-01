@@ -64,14 +64,23 @@
                         aria-controls="maxdim-help" aria-label="How does downscale work?">?</button>
               </div>
               <p class="help" id="maxdim-help" hidden>
-                Shrinks the carrier photo before hiding — keeping its aspect ratio, so neither side
-                is larger than this many pixels. A PNG's file size grows with its pixel count, so a
-                smaller carrier makes a much smaller output. The trade-off: fewer pixels means less
+                Shrinks the carrier photo before hiding — keeping its aspect ratio, so its longest
+                side is capped to the size you pick. A PNG's file size grows with its pixel count, so
+                a smaller carrier makes a much smaller output. The trade-off: fewer pixels means less
                 room, so the <strong>maximum secret size drops</strong> (watch the counter above).
-                Leave it blank or <code>0</code> to keep the original size. Downscale too far and
-                hiding will tell you the secret no longer fits.
+                Choose <strong>Original</strong> to keep the full size. Downscale too far and hiding
+                will tell you the secret no longer fits.
+                <br />Available sizes: <code>Original</code>, <code>2048</code>, <code>1024</code>,
+                <code>512</code>, <code>256</code>, or <code>128</code> px.
               </p>
-              <input type="number" id="hide-maxdim" min="0" step="1" placeholder="0 = keep original size" />
+              <select id="hide-maxdim">
+                <option value="0" selected>Original size (no downscale)</option>
+                <option value="2048">2048 px</option>
+                <option value="1024">1024 px</option>
+                <option value="512">512 px</option>
+                <option value="256">256 px</option>
+                <option value="128">128 px</option>
+              </select>
 
               <fieldset class="argon">
                 <legend>Argon2 cost (higher = slower, stronger)</legend>
