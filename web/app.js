@@ -342,6 +342,16 @@ function init() {
     URL.revokeObjectURL(url);
   });
 
+  // Inline help: each (?) toggle shows/hides the element named by aria-controls.
+  for (const btn of document.querySelectorAll(".help-toggle")) {
+    btn.addEventListener("click", () => {
+      const target = $(btn.getAttribute("aria-controls"));
+      const willShow = target.hidden;
+      target.hidden = !willShow;
+      btn.setAttribute("aria-expanded", String(willShow));
+    });
+  }
+
   // Tabs.
   for (const tab of document.querySelectorAll(".tab")) {
     tab.addEventListener("click", () => selectTab(tab.id));

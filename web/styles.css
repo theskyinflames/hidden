@@ -79,6 +79,20 @@ input:focus, textarea:focus, .dropzone:focus { outline: 2px solid var(--accent);
 .dropzone.is-dragover { border-color: var(--accent); color: var(--text); }
 .dropzone__info { margin-top: 0.5rem; font-size: 0.9rem; color: var(--text); }
 
+.field-head { display: flex; align-items: center; gap: 0.4rem; }
+.help-toggle {
+  flex: none; width: 1.35rem; height: 1.35rem; padding: 0; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--bg); color: var(--muted);
+  font-size: 0.8rem; font-weight: 700; line-height: 1; cursor: pointer;
+}
+.help-toggle:hover { border-color: var(--muted); color: var(--text); }
+.help-toggle[aria-expanded="true"] { background: var(--accent); color: #fff; border-color: transparent; }
+.help {
+  margin: 0.5rem 0; padding: 0.6rem 0.75rem; font-size: 0.85rem; color: var(--muted);
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+}
+.help code { background: var(--surface); padding: 0 0.3rem; border-radius: 4px; }
+
 .counter { margin: 0.35rem 0 0; font-size: 0.85rem; color: var(--muted); }
 .counter--over { color: var(--error); font-weight: 600; }
 .counter__max { color: var(--muted); }

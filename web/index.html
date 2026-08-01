@@ -58,9 +58,19 @@
           <li>
             <details class="advanced">
               <summary>Advanced options</summary>
-              <label class="field-label mt" for="hide-maxdim">
-                Downscale so neither side exceeds (px) — smaller file, less capacity
-              </label>
+              <div class="field-head mt">
+                <label class="field-label" for="hide-maxdim">Downscale so neither side exceeds (px)</label>
+                <button type="button" class="help-toggle" aria-expanded="false"
+                        aria-controls="maxdim-help" aria-label="How does downscale work?">?</button>
+              </div>
+              <p class="help" id="maxdim-help" hidden>
+                Shrinks the carrier photo before hiding — keeping its aspect ratio, so neither side
+                is larger than this many pixels. A PNG's file size grows with its pixel count, so a
+                smaller carrier makes a much smaller output. The trade-off: fewer pixels means less
+                room, so the <strong>maximum secret size drops</strong> (watch the counter above).
+                Leave it blank or <code>0</code> to keep the original size. Downscale too far and
+                hiding will tell you the secret no longer fits.
+              </p>
               <input type="number" id="hide-maxdim" min="0" step="1" placeholder="0 = keep original size" />
 
               <fieldset class="argon">
