@@ -88,13 +88,14 @@ type HideOpts = {
 }
 ```
 
-- Omitted `argon` fields fall back to the module's built-in default
-  (`lib.DefaultKDFParams()`, currently **256 MiB / time 3 / 4 threads /
-  32-byte key**). The **web-specific default is still TBD** pending the mobile
-  measurements deferred in [WASM.md](WASM.md) — but that is a *value* choice, not
-  a shape change, so it does not affect this frozen contract. Whatever default
-  ships, the versioned header persists the actual params per image, so `reveal`
-  always reproduces the right key regardless of the current default.
+- Omitted `argon` fields fall back to the module's built-in **web default**
+  (`webDefaultKDFParams`, **128 MiB / time 6 / 4 threads / 32-byte key**) — half
+  the CLI's 256 MiB memory with double the passes, so the brute-force work
+  (memory×time) and the derivation latency match the CLI default while halving
+  peak memory for future mobile survivability. The versioned header persists the
+  actual params per image, so `reveal` always reproduces the right key
+  regardless of the current default, and images made by the CLI (256 MiB) and by
+  the browser (128 MiB) each decode anywhere.
 - `memoryMiB` is **MiB** (matching the CLI flag); the adapter multiplies by 1024
   into `KDFParams.Memory` (KiB). `KeyLen` is not exposed — it stays at the
   32-byte default.
@@ -182,7 +183,10 @@ contract, not UI polish.
 
 - **Worker postMessage envelope / progress events** — belongs to the Worker-
   harness to-do in [WASM.md](WASM.md); the UI only sees `hidden.*` Promises.
-- **The chosen web Argon2 default value** — deferred pending mobile numbers; a
-  value, not a shape.
+- **The chosen web Argon2 default value** — decided: **128 MiB / time 6**
+  (`webDefaultKDFParams`), preserving the CLI default's work and latency at half
+  the peak memory. Mobile UI/testing stays deferred; this default is the
+  forward-compatible choice so images hidden now remain revealable on a future
+  phone. A value, not a shape — the frozen contract is unaffected.
 - **Multiple secrets per image, streaming, cancellation** — out of scope for v1
   (Argon2 derivation isn't cancellable mid-flight anyway).

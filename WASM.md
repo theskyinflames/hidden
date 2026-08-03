@@ -137,10 +137,15 @@ Not expected to be blockers, but measured numbers should precede the UI.
       `spike/wasm/README.md`; **mobile numbers still pending** — needs a physical
       device via `spike/wasm/index.html`, which now also prints WASM linear
       memory.)*
-- [ ] Decide Argon2 params for the web target from those numbers (may differ
-      from the CLI default; note that the header persists per-image params, so
-      differing defaults still decode). *(blocked on the pending mobile numbers
-      above.)*
+- [x] Decide Argon2 params for the web target. **Decided: 128 MiB / time 6**
+      (`webDefaultKDFParams` in `cmd/hidden-wasm`) — half the CLI's 256 MiB
+      memory, double the passes, so brute-force work (memory×time) and latency
+      match the CLI default (~170 ms native each, measured) while peak memory
+      halves for future mobile survivability. 128 MiB stays above RFC 9106's
+      64 MiB floor. Mobile UI/testing deferred; this is the forward-compatible
+      default so images hidden now stay revealable on a future phone. The header
+      persists per-image params, so CLI (256 MiB) and browser (128 MiB) images
+      each decode anywhere.
 - [x] Freeze the JS API contract (`hide`/`reveal` signatures, `opts`, error
       shape). *(frozen in [WASM_API.md](WASM_API.md).)*
 - [x] Implement `cmd/hidden-wasm`: `syscall/js` glue → `lib.DecodeImage` →

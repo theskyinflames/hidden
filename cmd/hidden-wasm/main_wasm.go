@@ -141,7 +141,7 @@ func decode(v js.Value) (*image.NRGBA, error) {
 // the argon numbers (falling back to lib.DefaultKDFParams for missing fields),
 // and delegates validation to buildParams.
 func parseHideOpts(opts js.Value) (maxDim int, params lib.KDFParams, err error) {
-	def := lib.DefaultKDFParams()
+	def := webDefaultKDFParams()
 	memMiB := def.Memory / 1024
 	timePasses := def.Time
 	threads := uint32(def.Threads)

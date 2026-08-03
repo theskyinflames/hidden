@@ -103,3 +103,30 @@ func TestBuildParams(t *testing.T) {
 		})
 	}
 }
+
+func TestWebDefaultKDFParams(t *testing.T) {
+	web := webDefaultKDFParams()
+	cli := lib.DefaultKDFParams()
+
+	if err := web.Validate(); err != nil {
+		t.Fatalf("web default is invalid: %v", err)
+	}
+	if got, want := web.Memory, uint32(128*1024); got != want {
+		t.Errorf("Memory = %d KiB, want %d (128 MiB)", got, want)
+	}
+	if got, want := web.Memory/1024, uint32(64); got < want {
+		t.Errorf("Memory = %d MiB, below RFC 9106 memory-constrained floor of %d MiB", got, want)
+	}
+	// Half the CLI memory, double the time: brute-force work (memory×time) is
+	// preserved, so the web default stays as strong as the CLI default.
+	if web.Memory*web.Time != cli.Memory*cli.Time {
+		t.Errorf("memory×time = %d, want CLI parity %d", web.Memory*web.Time, cli.Memory*cli.Time)
+	}
+	if web.Memory*2 != cli.Memory {
+		t.Errorf("Memory = %d KiB, want half of CLI %d KiB", web.Memory, cli.Memory)
+	}
+	// Threads/KeyLen unchanged from the CLI default.
+	if web.Threads != cli.Threads || web.KeyLen != cli.KeyLen {
+		t.Errorf("Threads/KeyLen = %d/%d, want CLI %d/%d", web.Threads, web.KeyLen, cli.Threads, cli.KeyLen)
+	}
+}
