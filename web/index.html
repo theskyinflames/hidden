@@ -9,17 +9,21 @@
   </head>
   <body>
     <header class="site-header">
+      <div class="lang-switch">
+        <label class="visually-hidden" for="lang-select" data-i18n="lang.label">Language</label>
+        <select id="lang-select" data-i18n-aria-label="lang.label"></select>
+      </div>
       <h1>hidden</h1>
-      <p class="tagline">
+      <p class="tagline" data-i18n="header.tagline">
         Hide an encrypted secret inside an ordinary photo — entirely in your
         browser. Nothing you type ever leaves this tab.
       </p>
-      <p id="status" class="status status--loading" role="status">Loading…</p>
+      <p id="status" class="status status--loading" role="status" data-i18n="status.loading">Loading…</p>
     </header>
 
-    <nav class="tabs" aria-label="Choose an action">
-      <button class="tab" id="tab-hide" data-panel="panel-hide" aria-selected="true">Hide a secret</button>
-      <button class="tab" id="tab-reveal" data-panel="panel-reveal" aria-selected="false">Reveal a secret</button>
+    <nav class="tabs" data-i18n-aria-label="nav.aria" aria-label="Choose an action">
+      <button class="tab" id="tab-hide" data-panel="panel-hide" aria-selected="true" data-i18n="tabs.hide">Hide a secret</button>
+      <button class="tab" id="tab-reveal" data-panel="panel-reveal" aria-selected="false" data-i18n="tabs.reveal">Reveal a secret</button>
     </nav>
 
     <!-- ================= HIDE ================= -->
@@ -27,11 +31,11 @@
       <section class="panel" id="panel-hide" aria-labelledby="tab-hide">
         <ol class="steps">
           <li>
-            <label class="field-label" for="hide-file">1 — Carrier photo (PNG or JPEG)</label>
+            <label class="field-label" for="hide-file" data-i18n="hide.step1">1 — Carrier photo (PNG or JPEG)</label>
             <div class="dropzone" id="hide-drop" tabindex="0" role="button"
-                 aria-label="Choose or drop a carrier image">
+                 data-i18n-aria-label="hide.drop.aria" aria-label="Choose or drop a carrier image">
               <input type="file" id="hide-file" accept="image/png,image/jpeg" hidden />
-              <div class="dropzone__prompt">
+              <div class="dropzone__prompt" data-i18n-html="hide.drop.prompt">
                 <strong>Drop an image here</strong> or click to choose
               </div>
               <div class="dropzone__info" id="hide-file-info" hidden></div>
@@ -39,43 +43,36 @@
           </li>
 
           <li>
-            <label class="field-label" for="hide-secret">2 — Secret to hide</label>
+            <label class="field-label" for="hide-secret" data-i18n="hide.step2">2 — Secret to hide</label>
             <textarea id="hide-secret" rows="3" autocomplete="off" spellcheck="false"
-                      placeholder="e.g. your wallet seed phrase"></textarea>
+                      data-i18n-placeholder="hide.secret.placeholder" placeholder="e.g. your wallet seed phrase"></textarea>
             <p class="counter" id="hide-secret-counter">
-              <span id="hide-secret-used">0</span> bytes
-              <span id="hide-secret-max" class="counter__max">· choose a carrier photo to see the maximum</span>
+              <span id="hide-secret-used">0</span> <span data-i18n="units.bytes">bytes</span>
+              <span id="hide-secret-max" class="counter__max"></span>
             </p>
           </li>
 
           <li>
-            <label class="field-label" for="hide-seed">3 — Passphrase (you'll need it to reveal)</label>
-            <input type="password" id="hide-seed" autocomplete="off" placeholder="Passphrase" />
+            <label class="field-label" for="hide-seed" data-i18n="hide.step3">3 — Passphrase (you'll need it to reveal)</label>
+            <input type="password" id="hide-seed" autocomplete="off" data-i18n-placeholder="field.passphrase" placeholder="Passphrase" />
             <input type="password" id="hide-seed-confirm" autocomplete="off"
-                   placeholder="Confirm passphrase" class="mt" />
+                   data-i18n-placeholder="field.passphraseConfirm" placeholder="Confirm passphrase" class="mt" />
           </li>
 
           <li>
             <details class="advanced">
-              <summary>Advanced options</summary>
+              <summary data-i18n="advanced.summary">Advanced options</summary>
               <div class="field-head mt">
-                <label class="field-label" for="hide-maxdim">Downscale so neither side exceeds (px)</label>
+                <label class="field-label" for="hide-maxdim" data-i18n="hide.maxdim.label">Downscale so neither side exceeds (px)</label>
                 <button type="button" class="help-toggle" aria-expanded="false"
-                        aria-controls="maxdim-help" aria-label="How does downscale work?">?</button>
+                        aria-controls="maxdim-help" data-i18n-aria-label="hide.maxdim.help.aria" aria-label="How does downscale work?">?</button>
               </div>
-              <p class="help" id="maxdim-help" hidden>
+              <p class="help" id="maxdim-help" hidden data-i18n-html="hide.maxdim.help">
                 Shrinks the carrier photo before hiding — keeping its aspect ratio, so its longest
-                side is capped to the size you pick. A PNG's file size grows with its pixel count, so
-                a smaller carrier makes a much smaller output. The trade-off: fewer pixels means less
-                room, so the <strong>maximum secret size drops</strong> (watch the counter above).
-                Choose <strong>Original</strong> to keep the full size. Downscale too far and hiding
-                will tell you the secret no longer fits.
-                <br />Available sizes: <code>Original</code>, <code>2048</code>, <code>1024</code>,
-                <code>512</code>, <code>256</code>, or <code>128</code> px. It only ever shrinks —
-                sizes larger than your photo are greyed out.
+                side is capped to the size you pick.
               </p>
               <select id="hide-maxdim">
-                <option value="0" selected>Original size (no downscale)</option>
+                <option value="0" selected data-i18n="hide.maxdim.original">Original size (no downscale)</option>
                 <option value="2048">2048 px</option>
                 <option value="1024">1024 px</option>
                 <option value="512">512 px</option>
@@ -84,28 +81,27 @@
               </select>
 
               <fieldset class="argon">
-                <legend>Argon2 cost (higher = slower, stronger)</legend>
-                <label>Memory (MiB) <input type="number" id="hide-argon-mem" min="1" max="4096" placeholder="256" /></label>
-                <label>Passes <input type="number" id="hide-argon-time" min="1" placeholder="3" /></label>
-                <label>Threads <input type="number" id="hide-argon-threads" min="1" max="255" placeholder="4" /></label>
+                <legend data-i18n="hide.argon.legend">Argon2 cost (higher = slower, stronger)</legend>
+                <label><span data-i18n="hide.argon.mem">Memory (MiB)</span> <input type="number" id="hide-argon-mem" min="1" max="4096" placeholder="128" /></label>
+                <label><span data-i18n="hide.argon.time">Passes</span> <input type="number" id="hide-argon-time" min="1" placeholder="6" /></label>
+                <label><span data-i18n="hide.argon.threads">Threads</span> <input type="number" id="hide-argon-threads" min="1" max="255" placeholder="4" /></label>
               </fieldset>
             </details>
           </li>
         </ol>
 
         <div class="actions">
-          <button class="btn btn--primary" id="hide-run" disabled>Hide secret</button>
-          <button class="btn" id="hide-clear" type="button">Clear</button>
+          <button class="btn btn--primary" id="hide-run" disabled data-i18n="hide.run">Hide secret</button>
+          <button class="btn" id="hide-clear" type="button" data-i18n="action.clear">Clear</button>
         </div>
 
         <p class="msg" id="hide-msg" role="status" hidden></p>
 
         <div class="result" id="hide-result" hidden>
-          <p class="result__ok">✓ Done. Your photo now carries the secret — the change is invisible (±1 per pixel).</p>
-          <a class="btn btn--primary" id="hide-download" download="hidden.png">Download PNG</a>
-          <p class="note">
-            The output is always a <strong>PNG</strong> (saving as JPEG would destroy the
-            hidden data). Keep this file — the same passphrase gets your secret back.
+          <p class="result__ok" data-i18n="hide.result.ok">✓ Done. Your photo now carries the secret — the change is invisible (±1 per pixel).</p>
+          <a class="btn btn--primary" id="hide-download" download="hidden.png" data-i18n="hide.download">Download PNG</a>
+          <p class="note" data-i18n-html="hide.result.note">
+            The output is always a <strong>PNG</strong>. Keep this file — the same passphrase gets your secret back.
           </p>
         </div>
       </section>
@@ -114,11 +110,11 @@
       <section class="panel" id="panel-reveal" aria-labelledby="tab-reveal" hidden>
         <ol class="steps">
           <li>
-            <label class="field-label" for="reveal-file">1 — Stego PNG</label>
+            <label class="field-label" for="reveal-file" data-i18n="reveal.step1">1 — Stego PNG</label>
             <div class="dropzone" id="reveal-drop" tabindex="0" role="button"
-                 aria-label="Choose or drop a stego PNG">
+                 data-i18n-aria-label="reveal.drop.aria" aria-label="Choose or drop a stego PNG">
               <input type="file" id="reveal-file" accept="image/png" hidden />
-              <div class="dropzone__prompt">
+              <div class="dropzone__prompt" data-i18n-html="reveal.drop.prompt">
                 <strong>Drop the PNG here</strong> or click to choose
               </div>
               <div class="dropzone__info" id="reveal-file-info" hidden></div>
@@ -126,40 +122,40 @@
           </li>
 
           <li>
-            <label class="field-label" for="reveal-seed">2 — Passphrase</label>
-            <input type="password" id="reveal-seed" autocomplete="off" placeholder="Passphrase" />
+            <label class="field-label" for="reveal-seed" data-i18n="reveal.step2">2 — Passphrase</label>
+            <input type="password" id="reveal-seed" autocomplete="off" data-i18n-placeholder="field.passphrase" placeholder="Passphrase" />
           </li>
         </ol>
 
         <div class="actions">
-          <button class="btn btn--primary" id="reveal-run" disabled>Reveal secret</button>
-          <button class="btn" id="reveal-clear" type="button">Clear</button>
+          <button class="btn btn--primary" id="reveal-run" disabled data-i18n="reveal.run">Reveal secret</button>
+          <button class="btn" id="reveal-clear" type="button" data-i18n="action.clear">Clear</button>
         </div>
 
         <p class="msg" id="reveal-msg" role="status" hidden></p>
 
         <div class="result" id="reveal-result" hidden>
-          <p class="result__warn">⚠ This is your secret. Anyone who sees it has it. Clear it when done.</p>
+          <p class="result__warn" data-i18n="reveal.result.warn">⚠ This is your secret. Anyone who sees it has it. Clear it when done.</p>
           <button class="btn" id="reveal-toggle" type="button" aria-expanded="false"
-                  aria-controls="reveal-secret">Show secret</button>
-          <pre class="secret secret--masked" id="reveal-secret" aria-label="recovered secret"
-               data-shown="0">•••••• hidden — click “Show secret”</pre>
+                  aria-controls="reveal-secret" data-i18n="reveal.show">Show secret</button>
+          <pre class="secret secret--masked" id="reveal-secret" data-i18n-aria-label="reveal.secret.aria" aria-label="recovered secret"
+               data-shown="0" data-i18n="reveal.mask">•••••• hidden — click “Show secret”</pre>
           <div class="actions">
-            <button class="btn" id="reveal-copy" type="button">Copy</button>
-            <button class="btn" id="reveal-download-secret" type="button">Download .txt</button>
-            <button class="btn" id="reveal-hide-secret" type="button">Clear now</button>
+            <button class="btn" id="reveal-copy" type="button" data-i18n="action.copy">Copy</button>
+            <button class="btn" id="reveal-download-secret" type="button" data-i18n="reveal.downloadTxt">Download .txt</button>
+            <button class="btn" id="reveal-hide-secret" type="button" data-i18n="reveal.clearNow">Clear now</button>
           </div>
         </div>
       </section>
     </main>
 
     <footer class="caveats">
-      <h2>What this does and doesn't guarantee</h2>
+      <h2 data-i18n="caveats.title">What this does and doesn't guarantee</h2>
       <ul>
-        <li><strong>Local only.</strong> The crypto runs in your browser; the passphrase, secret, and image never touch a network.</li>
-        <li><strong>Wiping is best-effort.</strong> In a browser we can't fully scrub memory the way a native tool can — treat this honestly.</li>
-        <li><strong>PNG output only.</strong> Don't rename it to <code>.jpg</code>; lossy compression would destroy the hidden bits.</li>
-        <li><strong>Scope.</strong> This hides <em>where</em> the secret is and keeps it unreadable without the passphrase; it does not promise to hide that <em>something</em> is embedded from advanced steganalysis.</li>
+        <li data-i18n-html="caveats.local"><strong>Local only.</strong> The crypto runs in your browser.</li>
+        <li data-i18n-html="caveats.wiping"><strong>Wiping is best-effort.</strong></li>
+        <li data-i18n-html="caveats.png"><strong>PNG output only.</strong></li>
+        <li data-i18n-html="caveats.scope"><strong>Scope.</strong></li>
       </ul>
     </footer>
 
