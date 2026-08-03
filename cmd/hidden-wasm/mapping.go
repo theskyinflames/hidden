@@ -15,6 +15,33 @@ import (
 // overflow uint32. Mirrors the CLI's -argon-memory bound.
 const maxArgonMemoryMiB = 4096
 
+// webDefaultMemoryMiB is the Argon2id memory the browser adapter uses by
+// default, half the CLI's 256 MiB. The lower footprint keeps peak WASM memory
+// (~memory + overhead) survivable on future mobile browsers, where a single
+// 256 MiB buffer risks the tab being killed. Reveal re-derives with the params
+// stored in each image's header (H2/H4), so this choice only sets the strength
+// of newly hidden browser images and never breaks decoding anywhere.
+const webDefaultMemoryMiB = 128
+
+// webDefaultKDFParams returns the browser adapter's default Argon2id params.
+//
+// It halves memory vs the CLI default (256 → 128 MiB) but doubles time so the
+// memory×time work — the brute-force cost — matches the CLI default, keeping
+// derivation wallet-grade and roughly the same latency while cutting the peak
+// memory footprint. 128 MiB also stays well above RFC 9106's memory-constrained
+// profile (64 MiB). Mobile UI/testing is deferred; this is the forward-
+// compatible default so images made now stay revealable on a future phone.
+func webDefaultKDFParams() lib.KDFParams {
+	cli := lib.DefaultKDFParams()
+	scale := (cli.Memory / 1024) / webDefaultMemoryMiB // 256/128 = 2
+	return lib.KDFParams{
+		Time:    cli.Time * scale, // 3 → 6, keeping memory×time constant
+		Memory:  webDefaultMemoryMiB * 1024,
+		Threads: cli.Threads,
+		KeyLen:  cli.KeyLen,
+	}
+}
+
 // errDecode marks "these bytes aren't a valid PNG/JPEG" so it maps to the
 // contract's DECODE code. lib has no decode sentinel (decode failures are
 // wrapped strings), so decode() tags them here, keeping ErrImageTooLarge — the
