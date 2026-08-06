@@ -119,10 +119,10 @@ Implemented as plain HTML + ES-module JS (no build step / npm), served from
       scope) — the page footer.
 - [ ] Cross-browser + mobile testing (perf and memory from
       [WASM.md](WASM.md) risks) — pending real devices.
-- [ ] Multi-language UI: English, Catalan, Spanish. Externalise all UI copy
-      (labels, buttons, help text, honest-caveat/error messages) into per-locale
-      dictionaries **bundled with the app** — no runtime fetch, to keep the
-      offline-first / zero-network property. Add a language switcher, pick an
-      initial locale from `navigator.language` with English fallback, and
-      persist the choice locally. Note: this covers static UI strings only; the
-      secret, seed, and image bytes are never translated or otherwise touched.
+- [x] Multi-language UI: English, Catalan, Spanish. All UI copy lives in
+      per-locale dictionaries bundled in `web/i18n.js` (no runtime fetch, so the
+      offline-first / zero-network property holds). Static markup is tagged with
+      `data-i18n*` attributes and dynamic JS strings go through `t()`; a header
+      language switcher picks the initial locale from `navigator.language` with
+      English fallback and persists the choice in `localStorage`. UI strings
+      only — the secret, seed, and image bytes are never translated or touched.
