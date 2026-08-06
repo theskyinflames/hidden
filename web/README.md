@@ -23,7 +23,8 @@ hidden.wasm          cmd/hidden-wasm  →  internal/app  →  internal/lib
 
 | File | Committed? | What |
 | --- | --- | --- |
-| `index.html` / `styles.css` / `app.js` | yes | the UI (Step 2, [UI.md](../UI.md)) — imports `hidden.js` |
+| `index.html` / `styles.css` / `app.js` | yes | the UI (Step 2, [UI.md](../UI.md)) — imports `hidden.js` and `i18n.js` |
+| `i18n.js` | yes | bundled en/ca/es dictionaries + `t()`; no runtime fetch |
 | `hidden.js` | yes | main-thread API (`hide` / `reveal` / `ready`) |
 | `hidden.worker.js` | yes | the Web Worker; loads and drives the wasm |
 | `hidden.wasm` | no (built) | `make wasm` → `GOOS=js GOARCH=wasm` build of `cmd/hidden-wasm` |

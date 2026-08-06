@@ -3,6 +3,7 @@
 // here — that's all behind hidden.hide / hidden.reveal (see WASM_API.md).
 
 import hidden from "./hidden.js";
+import { t, applyStatic, setLocale, getLocale, LANGUAGES } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
 const enc = new TextEncoder();
@@ -12,38 +13,62 @@ const dec = new TextDecoder();
 
 // Reveal must not leak *why* it failed: a wrong passphrase, a tampered image,
 // and an unrecognised format all collapse to one generic message (WASM_API.md).
-// Only the actionable, non-secret failures get specific copy.
-const GENERIC_REVEAL = "Wrong passphrase, or the image is corrupted or not a hidden image.";
-
+// Only the actionable, non-secret failures get specific copy. Returns a spec
+// for showMsg: {key} for a translated message, or {text} for a pass-through
+// (the Go validation string on INVALID_ARGS isn't localised).
 function friendlyError(err, flow) {
   switch (err.code) {
     case "CAPACITY":
-      return "That carrier is too small for this secret. Use a larger image, or reduce the downscale size.";
+      return { key: "err.capacity" };
     case "DECODE":
-      return flow === "reveal"
-        ? "That file isn't a valid PNG."
-        : "That file isn't a valid PNG or JPEG.";
+      return { key: flow === "reveal" ? "err.decode.reveal" : "err.decode.hide" };
     case "IMAGE_TOO_LARGE":
-      return "That image is too large to process.";
+      return { key: "err.tooLarge" };
     case "INVALID_ARGS":
-      return err.message || "Please check the values you entered.";
+      return err.message ? { text: err.message } : { key: "err.checkValues" };
     case "WRONG_SEED":
     case "UNKNOWN_FORMAT":
     case "UNSUPPORTED_VERSION":
-      return GENERIC_REVEAL;
+      return { key: "err.revealGeneric" };
     default:
-      return "Something went wrong. Please try again.";
+      return { key: "err.generic" };
   }
 }
 
 // --- small DOM helpers -------------------------------------------------------
 
-function showMsg(el, text, kind) {
-  el.textContent = text;
+// showMsg renders a message, remembering its translation key (and params) on
+// the element so refreshMessages can re-translate it on a language switch. Pass
+// {key, params} for translated copy or {text} for a literal (not re-translated).
+function showMsg(el, spec, kind) {
+  if (spec.text !== undefined) {
+    delete el.dataset.i18nKey;
+    delete el.dataset.i18nParams;
+    el.textContent = spec.text;
+  } else {
+    el.dataset.i18nKey = spec.key;
+    el.dataset.i18nParams = JSON.stringify(spec.params || {});
+    el.textContent = t(spec.key, spec.params);
+  }
   el.className = "msg msg--" + kind;
   el.hidden = false;
 }
-function hideEl(el) { el.hidden = true; }
+function hideEl(el) {
+  el.hidden = true;
+  delete el.dataset.i18nKey;
+  delete el.dataset.i18nParams;
+}
+
+// refreshMessages re-translates any visible, key-backed message after a locale
+// change (literal {text} messages carry no key and are left as-is).
+function refreshMessages() {
+  for (const id of ["hide-msg", "reveal-msg"]) {
+    const el = $(id);
+    if (!el.hidden && el.dataset.i18nKey) {
+      el.textContent = t(el.dataset.i18nKey, JSON.parse(el.dataset.i18nParams || "{}"));
+    }
+  }
+}
 
 function fmtBytes(n) {
   if (n < 1024) return n + " B";
@@ -149,13 +174,13 @@ function updateCounter() {
   $("hide-secret-used").textContent = used;
   const maxEl = $("hide-secret-max");
   if (!hideState.file) {
-    maxEl.textContent = "· choose a carrier photo to see the maximum";
+    maxEl.textContent = t("counter.choose");
   } else if (hideState.capacities === "pending") {
-    maxEl.textContent = "· measuring capacity…";
+    maxEl.textContent = t("counter.measuring");
   } else if (max === null) {
-    maxEl.textContent = "· couldn't read this image";
+    maxEl.textContent = t("counter.unreadable");
   } else {
-    maxEl.textContent = `/ ${max} bytes max`;
+    maxEl.textContent = t("counter.max", { max });
   }
   $("hide-secret-counter").classList.toggle("counter--over", max !== null && used > max);
 }
@@ -215,7 +240,7 @@ async function runHide() {
   const seedText = $("hide-seed").value;
 
   if (seedText !== $("hide-seed-confirm").value) {
-    showMsg($("hide-msg"), "The two passphrases don't match.", "error");
+    showMsg($("hide-msg"), { key: "hide.mismatch" }, "error");
     return;
   }
   hideEl($("hide-msg"));
@@ -226,7 +251,7 @@ async function runHide() {
     const image = await readFile(hideState.file);
     const secret = enc.encode(secretText);
     const seed = enc.encode(seedText);
-    const result = await withBusy($("hide-run"), "Hiding…", () =>
+    const result = await withBusy($("hide-run"), t("hide.busy"), () =>
       hidden.hide(image, secret, seed, buildOpts()));
 
     if (hideState.url) URL.revokeObjectURL(hideState.url);
@@ -235,7 +260,7 @@ async function runHide() {
     const dl = $("hide-download");
     dl.href = hideState.url;
     dl.download = (hideState.file.name.replace(/\.[^.]+$/, "") || "hidden") + "-hidden.png";
-    showMsg($("hide-msg"), `Key derived in ${(result.deriveMs / 1000).toFixed(1)}s.`, "info");
+    showMsg($("hide-msg"), { key: "hide.derived", params: { s: (result.deriveMs / 1000).toFixed(1) } }, "info");
     $("hide-result").hidden = false;
   } catch (err) {
     showMsg($("hide-msg"), friendlyError(err, "hide"), "error");
@@ -267,8 +292,6 @@ function clearHide() {
 const revealState = { file: null, secret: "" };
 let revealBusy = false;
 
-const MASK_PLACEHOLDER = "•••••• hidden — click “Show secret”";
-
 function updateRevealReady() {
   $("reveal-run").disabled = revealBusy || !(revealState.file && $("reveal-seed").value);
 }
@@ -281,8 +304,8 @@ function renderSecret(shown) {
   const btn = $("reveal-toggle");
   pre.dataset.shown = shown ? "1" : "0";
   pre.classList.toggle("secret--masked", !shown);
-  pre.textContent = shown ? revealState.secret : MASK_PLACEHOLDER;
-  btn.textContent = shown ? "Hide secret" : "Show secret";
+  pre.textContent = shown ? revealState.secret : t("reveal.mask");
+  btn.textContent = shown ? t("reveal.hideSecret") : t("reveal.show");
   btn.setAttribute("aria-expanded", String(shown));
 }
 
@@ -295,7 +318,7 @@ async function runReveal() {
   try {
     const image = await readFile(revealState.file);
     const seed = enc.encode($("reveal-seed").value);
-    const result = await withBusy($("reveal-run"), "Revealing…", () =>
+    const result = await withBusy($("reveal-run"), t("reveal.busy"), () =>
       hidden.reveal(image, seed));
     revealState.secret = dec.decode(result.data);
     renderSecret(false); // masked by default — the user opts in to seeing it
@@ -338,6 +361,50 @@ function selectTab(tabId) {
   else clearHide();
 }
 
+// --- status + language -------------------------------------------------------
+
+// statusState is the header status as a translation key (+ params), so it can be
+// re-rendered when the language changes.
+let statusState = { key: "status.loading", kind: "loading" };
+
+function renderStatus() {
+  const el = $("status");
+  el.textContent = t(statusState.key, statusState.params);
+  el.className = "status status--" + statusState.kind;
+}
+
+function setStatus(key, kind, params) {
+  statusState = { key, kind, params };
+  renderStatus();
+}
+
+// applyDynamic re-renders every string that JS owns (not covered by the static
+// data-i18n pass): status, capacity counter, the reveal secret/toggle, and any
+// visible message. Called after a language switch.
+function applyDynamic() {
+  renderStatus();
+  updateCounter();
+  renderSecret($("reveal-secret").dataset.shown === "1");
+  refreshMessages();
+}
+
+function initLangSwitcher() {
+  const sel = $("lang-select");
+  sel.replaceChildren(
+    ...LANGUAGES.map(({ code, name }) => {
+      const opt = document.createElement("option");
+      opt.value = code;
+      opt.textContent = name;
+      return opt;
+    }),
+  );
+  sel.value = getLocale();
+  sel.addEventListener("change", () => {
+    setLocale(sel.value); // persists + re-applies static translations
+    applyDynamic();
+  });
+}
+
 // --- bootstrap ---------------------------------------------------------------
 
 function setFileInfo(infoEl, dropEl, file, dims) {
@@ -348,6 +415,13 @@ function setFileInfo(infoEl, dropEl, file, dims) {
 }
 
 function init() {
+  // Localise the static markup for the initial locale, wire the switcher, and
+  // render the JS-owned strings once.
+  applyStatic();
+  initLangSwitcher();
+  renderStatus();
+  updateCounter();
+
   // Hide flow wiring.
   let carrierSeq = 0;
   wireDropzone($("hide-drop"), $("hide-file"), async (f) => {
@@ -425,8 +499,8 @@ function init() {
 
   // Gate the UI on the wasm module being ready.
   hidden.ready.then(
-    () => { $("status").textContent = "Ready — runs entirely in this tab."; $("status").className = "status status--ready"; },
-    (err) => { $("status").textContent = "Failed to load: " + (err.message || err); $("status").className = "status status--error"; },
+    () => setStatus("status.ready", "ready"),
+    (err) => setStatus("status.failed", "error", { msg: err.message || err }),
   );
 }
 

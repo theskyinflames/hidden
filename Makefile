@@ -8,7 +8,9 @@ build:
 # harness stays in lockstep with the module and the toolchain.
 wasm:
 	GOOS=js GOARCH=wasm go build -o web/hidden.wasm ./cmd/hidden-wasm
+	rm -f web/wasm_exec.js
 	cp "$(shell go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
+	chmod u+w web/wasm_exec.js
 
 install:
 	cd cmd/hidden && go install .
