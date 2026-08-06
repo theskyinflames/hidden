@@ -7,10 +7,17 @@
 
 `hidden` hides an encrypted secret (e.g. a crypto wallet seed phrase) inside
 the pixels of an ordinary photo. Give it a PNG or JPEG carrier image, the
-secret text, and a seed (passphrase); it produces a PNG that looks
-identical to the original but carries the encrypted secret in its
-least-significant bits. The same seed is required to get the secret back
-out.
+secret text, and a passphrase; it produces a PNG that looks identical to the
+original but carries the encrypted secret in its least-significant bits. The
+same passphrase is required to get the secret back out.
+
+It comes in two forms that share the exact same crypto and steganography core:
+
+- **A command-line tool** (`hidden`) — for the terminal.
+- **A browser app** (`web/`) — the *same* Go code compiled to WebAssembly and
+  run **entirely in the user's browser tab**. The passphrase, the secret, and
+  the image never leave the page; it works offline. This is the friendly,
+  non-technical front end for a scary task.
 
 ## Why real steganography
 
@@ -29,12 +36,13 @@ length.
 ## How it works
 
 **Encryption:**
-1. Argon2id derives a master key from your seed and a random 16-byte salt.
-   The defaults (time=3, memory=256 MiB, threads=4) sit well above RFC 9106's
-   memory-constrained profile; `hide` can raise them with `-argon-memory` /
-   `-argon-time` / `-argon-threads` and prints how long derivation took so you
-   can tune it. The chosen parameters are stored in the image, so `reveal`
-   reproduces the key without any flags.
+1. Argon2id derives a master key from your passphrase and a random 16-byte
+   salt. The CLI default (time=3, memory=256 MiB, threads=4) sits well above
+   RFC 9106's memory-constrained profile; the browser default is retuned to
+   128 MiB / time=6 (same brute-force work and latency, half the peak memory
+   for mobile). Either can be overridden, and — crucially — the chosen
+   parameters are stored in the image, so `reveal` reproduces the key without
+   any flags and an image made by the CLI decodes in the browser and vice versa.
 2. HKDF splits the master key into two independent 32-byte keys: one for
    encryption, one for choosing where in the image to hide data. Neither
    key can be derived from the other.
@@ -58,7 +66,7 @@ length.
    whose header it doesn't recognize.
 2. The nonce and ciphertext are scattered across the image's remaining
    pixels in an order derived from the permutation key, using a
-   ChaCha20-keystream-seeded shuffle. Without the seed, an observer can
+   ChaCha20-keystream-seeded shuffle. Without the passphrase, an observer can
    tell the image came from this tool (because of the fixed header/salt
    slot) but not where the actual secret lives in the pixel grid.
 3. Each carried bit lands in the low bit of one R/G/B channel (alpha is left
@@ -72,7 +80,39 @@ JPEG input is decoded and re-encoded fine, but the **output is always
 PNG**: JPEG's lossy compression would destroy the hidden bits, so there is
 no lossy round-trip to worry about.
 
-## Usage
+## What it's made of
+
+The code is layered so the security-critical core is written once and reused by
+every front end — no adapter re-implements any crypto or steganography:
+
+```
+internal/lib    crypto (Argon2id, HKDF, XChaCha20-Poly1305) + LSB-matching stego
+    ▲
+internal/app    CQS use cases: HideHandler (command) / RevealHandler (query),
+    │           pure and in-memory — no files, no terminal
+    ├───────────────┬────────────────────┐
+cmd/hidden      cmd/hidden-wasm        web/
+(CLI adapter)   (syscall/js adapter)   (Web Worker + plain HTML/JS UI)
+```
+
+- **`internal/lib`** — the crypto and stego primitives, plus bounded image
+  decode and atomic file writes.
+- **`internal/app`** — the two use cases as CQS handlers over `lib`. They take
+  in-memory inputs (`*image.NRGBA` + `[]byte`) and return values, so they're
+  unit-testable without a terminal or filesystem.
+- **`cmd/hidden`** — the CLI: flag parsing, interactive passphrase prompt, file
+  I/O → the `app` handlers.
+- **`cmd/hidden-wasm`** — a thin `syscall/js` adapter (`GOOS=js GOARCH=wasm`)
+  exposing the same handlers to JavaScript. See
+  [`WASM_API.md`](WASM_API.md) for the frozen JS API contract.
+- **`web/`** — the browser front end: a Web Worker runs the WASM off the UI
+  thread (Argon2 is slow), and a plain HTML + ES-module UI drives it. No build
+  step, no npm, no runtime network calls. See [`web/README.md`](web/README.md).
+
+The dependency footprint is deliberately small (`golang.org/x/crypto`,
+`golang.org/x/term`, `testify` for tests).
+
+## Using the CLI
 
 ```sh
 make install   # installs the `hidden` binary
@@ -83,11 +123,11 @@ hidden hide   -in cover.png -out secret.png -text-file seed-phrase.txt
 hidden reveal -in secret.png
 ```
 
-The seed is always typed interactively (masked, confirmed twice on `hide`)
-— it's never accepted as a flag or environment variable, so it can't leak
-into shell history or `ps` output. The secret comes from `-text-file`. There's
-also an inline `-text` flag for quick testing, but because it leaks the secret
-into shell history and the process list it's refused unless you also pass
+The passphrase is always typed interactively (masked, confirmed twice on
+`hide`) — it's never accepted as a flag or environment variable, so it can't
+leak into shell history or `ps` output. The secret comes from `-text-file`.
+There's also an inline `-text` flag for quick testing, but because it leaks the
+secret into shell history and the process list it's refused unless you also pass
 `-unsafe-text`.
 
 Output is written atomically (temp file + rename), so a failure mid-write
@@ -101,6 +141,30 @@ can shrink the output dramatically — e.g. a 1600×1200 carrier drops from ~2.9
 to ~0.2 MB at `-max-dimension 512`. Downscale too far and the carrier won't have
 capacity for the secret (`hide` errors cleanly if so).
 
+## Using the browser app
+
+Build the WASM module and serve the static `web/` directory:
+
+```sh
+make wasm                                   # builds web/hidden.wasm + wasm_exec.js
+python3 -m http.server 8000 --directory web # or any static file server
+# open http://localhost:8000/
+```
+
+Everything runs locally in the tab — it needs no backend and works offline once
+loaded. The two flows mirror the CLI:
+
+- **Hide** — drag in a carrier photo, type the secret and a masked,
+  double-confirmed passphrase, optionally pick a downscale size (a live counter
+  shows the maximum secret the carrier can hold), then download the stego PNG.
+- **Reveal** — drop the stego PNG, enter the passphrase, and the secret is
+  recovered — kept masked behind a "Show secret" toggle, with copy / download /
+  clear.
+
+Wrong passphrase, a tampered image, and an unrecognised format all surface the
+same generic message, preserving the CLI's no-oracle behaviour. See
+[`UI.md`](UI.md) and [`WASM.md`](WASM.md) for the product plan and internals.
+
 ## Known limitations
 
 The security remediation plan in [`SECURITY_TODO.md`](SECURITY_TODO.md) has been
@@ -111,17 +175,16 @@ work:
 
 - LSB matching defeats the classic pairs-of-values detectors (chi-square, RS,
   sample-pair), but not more advanced adaptive/matrix-embedding steganalysis,
-  which could still flag *that* a PNG likely carries a payload. The seed is
+  which could still flag *that* a PNG likely carries a payload. The passphrase is
   still required to locate or read it.
 - One secret per image; hiding a second overwrites the first.
-- Capacity is bounded by carrier resolution: `hidden hide` reports the max
-  size and errors out cleanly if the image is too small.
+- Capacity is bounded by carrier resolution: both front ends report the max
+  size and refuse cleanly if the image is too small.
 - Argon2id parameters are configurable and persisted per image, but tuning
-  them to your hardware is manual: `hide` prints the derivation time, and you
-  raise `-argon-memory` / `-argon-time` until it's as slow as you can tolerate.
-  There's no automatic calibration.
-- The seed, derived keys, and plaintext secret are held in `[]byte` and wiped
-  after use, but this is best-effort: Go's GC can copy values around the heap,
-  there's no `mlock` yet (so secrets may hit swap), and the runtime gives no
-  volatile-write guarantee. It shrinks the exposure window rather than
-  eliminating it.
+  them to your hardware is manual — there's no automatic calibration.
+- The passphrase, derived keys, and plaintext secret are held in `[]byte` and
+  wiped after use, but this is best-effort: Go's GC can copy values around the
+  heap, there's no `mlock` yet (so secrets may hit swap), and the runtime gives
+  no volatile-write guarantee. It shrinks the exposure window rather than
+  eliminating it. **In the browser this is weaker still** — a JS/GC/WASM runtime
+  gives even less control over copies, so the in-product copy says so plainly.
