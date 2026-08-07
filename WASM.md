@@ -14,7 +14,7 @@ crypto (Argon2id, XChaCha20-Poly1305) and steganography execute **on the user's
 device**; no seed, secret, or image ever transits a network.
 
 This is what makes a web product viable for a wallet-seed tool: it sidesteps the
-two problems a server-side REST API hit (see [REST.md](REST.md)) at once —
+two problems a server-side REST API would hit at once —
 
 - **Server CPU cost → zero.** The 256 MiB / ~1 s Argon2 derivation runs on the
   user's machine, not ours. Hosting is just static files.
