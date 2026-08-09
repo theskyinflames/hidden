@@ -38,8 +38,8 @@ Worker**, so the UI thread stays responsive.
   framework is optional, not required. Keep the bundle small (the WASM binary is
   already the heavy asset).
 - **Trust through honesty.** The copy must be truthful about what the tool does
-  and doesn't guarantee (see caveats). This is a wallet-seed tool; overclaiming
-  destroys the trust that is the whole value proposition.
+  and doesn't guarantee (see caveats). This handles people's secrets;
+  overclaiming destroys the trust that is the whole value proposition.
 
 ## Flows
 

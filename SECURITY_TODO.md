@@ -1,8 +1,10 @@
 # Security Weaknesses & Remediation Plan
 
-Audit of the `hidden` steganographic wallet-seed tool. Findings are ordered
-by severity. Each item lists **where**, **why it matters**, and a concrete
-**fix**.
+Audit of the `hidden` steganographic secrets-obfuscation tool. Findings are
+ordered by severity. Each item lists **where**, **why it matters**, and a
+concrete **fix**. (Historical note: this audit predates the pivot to a generic
+secrets obfuscator, so some rationale below is framed around a wallet-seed use
+case; the fixes apply unchanged to any secret.)
 
 **Status: all findings below are implemented and merged into `main`.** M3 was
 folded into the H1 change (overflow-guarded, bounded slot math) rather than
