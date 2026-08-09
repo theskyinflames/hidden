@@ -55,7 +55,7 @@ headers, or nonces.
 ```ts
 hidden.hide(
   image: Uint8Array,          // carrier PNG or JPEG bytes
-  secret: Uint8Array,         // the secret to hide (e.g. UTF-8 seed phrase)
+  secret: Uint8Array,         // the secret to hide (e.g. UTF-8 text)
   seed: Uint8Array,           // the passphrase
   opts?: HideOpts,
 ): Promise<HideResult>
