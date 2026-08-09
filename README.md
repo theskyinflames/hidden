@@ -5,11 +5,13 @@
 ![Security](https://img.shields.io/badge/security-hardened-brightgreen)
 ![Crypto](https://img.shields.io/badge/crypto-Argon2id%20%2B%20XChaCha20--Poly1305-informational)
 
-`hidden` hides an encrypted secret (e.g. a crypto wallet seed phrase) inside
-the pixels of an ordinary photo. Give it a PNG or JPEG carrier image, the
-secret text, and a passphrase; it produces a PNG that looks identical to the
-original but carries the encrypted secret in its least-significant bits. The
-same passphrase is required to get the secret back out.
+`hidden` is a secrets obfuscator: it hides an encrypted secret — a password,
+API key, recovery code, private note, connection string, or any short text —
+inside the pixels of an ordinary photo. Give it a PNG or JPEG carrier image,
+the secret text, and a passphrase; it produces a PNG that looks identical to
+the original but carries the encrypted secret in its least-significant bits.
+The same passphrase gets the secret back out, so you can stash and retrieve
+secrets as often as you like.
 
 It comes in two forms that share the exact same crypto and steganography core:
 
@@ -17,15 +19,15 @@ It comes in two forms that share the exact same crypto and steganography core:
 - **A browser app** (`web/`) — the *same* Go code compiled to WebAssembly and
   run **entirely in the user's browser tab**. The passphrase, the secret, and
   the image never leave the page; it works offline. This is the friendly,
-  non-technical front end for a scary task.
+  non-technical front end for everyday use.
 
 ## Why real steganography
 
 It's not enough to just encrypt a secret well — if the encrypted output is
-an obviously synthetic image (e.g. a grid of flat colors, one line per
-word), anyone who sees it immediately knows it's "a data blob" worth
-attacking, and metadata like the image's own dimensions can leak the
-number and length of the hidden words.
+an obviously synthetic image (e.g. a flat grid of colored blocks), anyone
+who sees it immediately knows it's "a data blob" worth attacking, and
+metadata like the image's own dimensions can leak the length of the hidden
+secret.
 
 `hidden` avoids that by embedding the secret into an actual photo you
 supply, adjusting the R/G/B channels by at most 1 (in their least-significant
@@ -119,7 +121,7 @@ make install   # installs the `hidden` binary
 ```
 
 ```sh
-hidden hide   -in cover.png -out secret.png -text-file seed-phrase.txt
+hidden hide   -in cover.png -out secret.png -text-file secret.txt
 hidden reveal -in secret.png
 ```
 
@@ -169,7 +171,7 @@ same generic message, preserving the CLI's no-oracle behaviour. See
 
 The security remediation plan in [`SECURITY_TODO.md`](SECURITY_TODO.md) has been
 fully implemented (bounded-memory decode, a versioned self-describing header,
-tunable wallet-grade Argon2id, secret zeroization, LSB matching, atomic writes,
+strong tunable Argon2id, secret zeroization, LSB matching, atomic writes,
 and AEAD-bound metadata). What remains are inherent trade-offs, not unfinished
 work:
 

@@ -13,7 +13,7 @@ Ship the tool's logic as a WASM module the browser loads and runs locally. The
 crypto (Argon2id, XChaCha20-Poly1305) and steganography execute **on the user's
 device**; no seed, secret, or image ever transits a network.
 
-This is what makes a web product viable for a wallet-seed tool: it sidesteps the
+This is what makes a web product viable for a secrets tool: it sidesteps the
 two problems a server-side REST API would hit at once —
 
 - **Server CPU cost → zero.** The 256 MiB / ~1 s Argon2 derivation runs on the
