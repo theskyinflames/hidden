@@ -384,15 +384,26 @@ length, or its content.
 
 ## 12. Test vectors
 
-*To be added.* Each vector will provide a carrier PNG, a passphrase, the
-resulting stego PNG, and the expected recovered secret, pinning: header
-serialization, HKDF info strings, the slot sequence, padding, and AEAD
+Conformance vectors live in [`spec-vectors/`](spec-vectors/), described by
+`vectors.json`. They pin header serialization and parsing, the HKDF info
+strings, the slot sequence, padding at the block boundary, and the AEAD
 associated data.
 
-Because encoding is randomized (salt, nonce, and LSB-matching directions), test
+Because encoding is randomized (salt, nonce, and LSB-matching directions), the
 vectors verify the **decode** path: an independent implementation proves itself
-by recovering each expected secret from the supplied stego PNG. Encoders are
-verified by round-tripping against a known-good decoder.
+by recovering each expected secret from the supplied stego PNG, and by rejecting
+the failure vectors. Encoders are verified by round-tripping against a decoder
+known to pass.
+
+The set covers the CLI and browser parameter profiles, the minimum permitted
+parameters, a secret whose length is exactly one padding block, non-ASCII
+passphrase and secret, a 1500-byte payload, a wrong passphrase, and a tampered
+header. Passphrases and secrets are given in hex as well as UTF-8; **the hex is
+normative.**
+
+An implementation that passes all of them has demonstrated, at minimum, that it
+reads parameters from the header rather than assuming defaults, pads correctly
+on the aligned case, and reproduces the keyed slot sequence exactly.
 
 ## 13. Compatibility commitment
 
