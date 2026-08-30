@@ -371,3 +371,61 @@ guarantee, and is still pending.
 the extracted reveal path of the existing `internal/lib`; and whether the spec
 repo is versioned in lockstep with the format version or carries all versions in
 one document.
+
+### 6.6 "If the spec is public, why would anyone pay?"
+
+The obvious objection to §6.3–6.5, and the one that has to be answered before
+`SPEC.md` is published: if anyone can build a coder/decoder from the document,
+what is left to sell?
+
+**The spec is not what makes a clone possible.** Every idea in it is public and
+has been for years — LSB matching, Argon2id, HKDF, XChaCha20-Poly1305, keyed
+pixel permutation. Anyone wanting to build a steganographic secrets tool can do
+so today without ever reading our document; there is no invention in `SPEC.md`,
+only recorded *choices*. What publication uniquely enables is an
+**interoperable** clone — one that reads images this tool produced. That is a
+much narrower thing than "copy the product," and it names the real cost
+precisely: what publication trades away is **format lock-in.** A competitor can
+say "reads and writes `hidden` images, free," and a user's existing images stop
+being a reason to stay. That is the loss to accept knowingly — not the
+algorithm, which was never ours to keep.
+
+**The people who can act on it were never customers.** Implementing the spec
+correctly — Argon2id parameters, padding validation, nonce handling, the
+rejection-sampling permutation — is developer work. Someone able to do it can
+equally write their own password manager, and does not buy one. That is not
+lost revenue; it is revenue that never existed.
+
+**Nobody has ever paid for an algorithm.** They pay for a maintained artifact
+and someone standing behind it. Concretely, what a buyer gets that a
+spec-follower does not:
+
+| | Buyer | Spec-follower |
+|---|---|---|
+| Correctness | a reviewed, signed, reproducible build | their own hand-rolled crypto — the single most notorious category of code to get subtly wrong, and here the bug is silent until the day the secret will not come back |
+| Coverage | browser and CLI, images interoperable both ways, JPEG carriers, downscaling, capacity limits, 0/255 boundary handling, three languages | whatever they finish |
+| Continuity | new platforms, new OS versions, format compatibility maintained | their own maintenance burden, forever |
+| Recourse | someone is responsible if it fails (§4.4) | a document has no warranty |
+
+This is the ordinary situation of every product built on a public format — zip,
+PDF, git, SQLite. Whether the format is published has never been what
+determines if the software around it sells.
+
+**And the inversion that matters most:** for the product in §6.2 the public spec
+is not a reason to withhold payment, it is the reason the thing is worth paying
+for. What is sold there is "this image still decodes in 2036, even if we are
+gone." That promise is worth nothing if the format is secret, because a closed
+format means the customer's only decoder comes from a company that may not
+exist. The customer pays *because* the spec is public, not despite it.
+
+#### 6.6.1 The honest caveat
+
+Publishing costs little here — but partly because there was not much to lose.
+The local-only branch has thin willingness-to-pay on its own merits: a one-time
+purchase, no recurring loop, and a free anchor set by every open-source stego
+tool. That was true before a line of `SPEC.md` existed.
+
+So: **the monetization question is upstream of the spec question.** Publishing
+neither harms it nor fixes it. §4's escrow tiers exist precisely because the
+local-only branch does not carry much revenue by itself, and that tension —
+not this one — is where the remaining work is.
