@@ -43,9 +43,9 @@ about a partially correct guess.
 ## Regenerating
 
 ```sh
-go run ./spike/genvectors      # rewrites this directory
-go run ./spike/specverify      # decodes every vector using SPEC.md alone
-go test -race ./internal/app/  # decodes every vector using the implementation
+go run ./spike/genvectors        # rewrites this directory
+go run ./spike/specverify        # decodes every vector using SPEC.md alone, readably
+go test -race ./spike/specdecoder/ ./internal/app/
 ```
 
 Regenerate **only** when the format version changes. The vectors are fixed
@@ -53,9 +53,26 @@ artifacts; because encoding is randomized, re-running the generator produces
 different but equally valid PNGs, so a gratuitous regeneration is pure diff
 noise.
 
-`spike/specverify` is deliberately a second, independent implementation written
+## Why two test suites
+
+`spike/specdecoder` is deliberately a second, independent implementation written
 from the specification text rather than from `internal/lib`. That is the point:
 it checks that `SPEC.md` is *sufficient and correct*, not merely that the
-implementation agrees with itself. It is the natural seed for the reveal-only
-reference decoder described in `HOW-TO-MONETIZE.md` §6.5, and should travel with
-`SPEC.md` when the spec moves to its own repository.
+implementation agrees with itself.
+
+The two suites close a loop:
+
+- A format change in `internal/lib` breaks `internal/app.TestSpecVectors`, because
+  the committed vectors stop decoding.
+- Regenerating the vectors fixes that and breaks `spike/specdecoder.TestSpecDecoder`
+  instead, because the new vectors no longer match the specification.
+- The only route back to green is to update `SPEC.md` and the spec-only decoder.
+
+So the document cannot quietly fall behind the implementation: whichever side a
+change starts on, something fails until both are updated deliberately — along
+with the format version, per SPEC.md §13.
+
+`spike/specdecoder` is the natural seed for the reveal-only reference decoder
+described in `HOW-TO-MONETIZE.md` §6.5, and should travel with `SPEC.md` when the
+spec moves to its own repository. `spike/specverify` is just a readable
+command-line front end to it.
