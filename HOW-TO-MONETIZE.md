@@ -1,8 +1,9 @@
 # How to Monetize — Secret Hide/Reveal
 
 A working record of the monetization discussion for the secret hide/reveal
-product. It captures a pricing proposal, its strengths and weaknesses, and a
-reframe that prices the thing users actually value.
+product. It captures a pricing proposal, its strengths and weaknesses, a
+reframe that prices the thing users actually value, and — in §6 — what changes
+if custody of the secret stays with the customer.
 
 > **Premise.** The product lets a user *hide* a secret now and *reveal* it later.
 > Under the new **generic secret** approach, hide/reveal are high-frequency
@@ -189,3 +190,123 @@ Each materially shifts the model:
 - Design the exact renewal / expiry notification flow that keeps the trust cliff
   from biting.
 - Pressure-test one use case (one-time share vs. vault) end to end.
+
+---
+
+## 6. Custody: local-only vs. escrow
+
+§4 assumes the service stores the secret — retention windows, SLAs and
+crypto-shred all imply a server. The shipped product is the opposite: the CLI
+touches only local files, and the browser app runs entirely in the tab. This
+section works out what actually changes if custody stays with the customer, and
+what can be sold in that world.
+
+### 6.1 Custody is the only difference
+
+The carrier PNG is a **self-describing ciphertext**: magic header, format
+version, KDF id, the exact Argon2 parameters, salt, nonce and sealed payload all
+travel inside the image. That is why a CLI-made image decodes in the browser
+with no flags. No reveal depends on server-side state.
+
+So on the security axis, "local-only" and "we store an opaque blob" are the same
+product, and **custody of that PNG is the entire difference.** Two asymmetries
+follow from custody, and only two:
+
+| | Local-only (customer holds the PNG) | Escrow (we hold the PNG) |
+|---|---|---|
+| Confidentiality | identical — the key never leaves the client | identical |
+| Metadata surface | none | who stored what, when, size, IP, reveal frequency |
+| Legal surface | nothing to subpoena, nothing to breach | subpoena target, breach headline |
+| Durability | the customer's problem | ours — and the thing being sold |
+
+Local-only is strictly better on metadata and legal exposure. Escrow is better
+on durability, and that is the *only* thing it adds. Everything in §4 is a way
+of charging for that one addition.
+
+### 6.2 What local-only sells instead: format permanence
+
+Local custody does not remove the ability to sell a guarantee — it changes which
+guarantee. The customer's long-tail fear is no longer "did someone keep my
+bytes"; their Dropbox will outlive this project. It is:
+
+> **"I will still have this PNG in 2036 — will anything still decode it?"**
+
+That is ownable, and it is the mirror image of §4's promise: it survives the
+vendor disappearing, which a storage SLA explicitly does not. The deliverables
+are concrete:
+
+- a **published, versioned format spec**, so the image is decodable without us;
+- a **frozen, signed offline decoder** — a single static, reproducibly-built
+  binary — that the customer archives next to the image;
+- a **backwards-compatibility commitment**: every future version reads every
+  past format version. (The header already stores the Argon2 parameters
+  precisely so old images stay decodable when the defaults change.)
+
+Revenue shape: a paid pro/desktop licence or a per-seat team licence, not a
+subscription. Lower LTV than Vault and no renewal loop — but it is the honest
+shape of a local-only product, and it needs no architectural change to what
+already exists.
+
+### 6.3 Publishing the spec
+
+The permanence guarantee **is** the published spec — publication is the
+mechanism, not the marketing wrapped around it. The obvious objection: a spec
+that says how to *reveal* also says how to *hide*. Correct — they are one
+document and it cannot be half-published. It costs less than it appears:
+
+- **The design already assumes a public format.** Confidentiality rests entirely
+  on the passphrase → Argon2id → HKDF → {encryption key, permutation key}. An
+  attacker who knows the format perfectly still cannot locate the nonce and
+  ciphertext, which are scattered by a ChaCha20-keystream-seeded shuffle keyed
+  from the permutation key — and locating them would not help against
+  XChaCha20-Poly1305. A format whose secrecy mattered would be a design bug,
+  not an asset.
+- **Nothing invented is being given away.** Argon2id, HKDF, XChaCha20-Poly1305
+  and LSB matching are textbook, deliberately so. A competitor's cost is
+  rebuilding the product, not learning the bit layout.
+- **The format already ships to strangers.** The WASM binary reaches every
+  browser user's tab and `WASM_API.md` freezes the JS contract. Recovering the
+  layout from those is easier than from a private repository.
+
+**The real cost is detectability, not disclosure.** The fixed header/salt slot
+already means an observer can tell an image came from this tool. Publishing does
+not create that weakness, but it does widen who can exploit it — from "someone
+who obtains the binary and reverses it" to "anyone with a five-line script." The
+ceiling of that attack stays *"this PNG came from `hidden`"*, never *"here is
+the secret."*
+
+**Decision: publish** — unless plausible deniability is worth more than
+permanence. It cannot be both: a private spec means the customer's only decoder
+comes from a company that may not exist, which is precisely the promise being
+sold.
+
+If deniability wins instead, that is a design change and not a documentation
+policy: drop the fixed header, derive positions from the passphrase alone, and
+have `reveal` trial-decrypt. The cost is the self-describing parameters that
+currently let CLI and browser images interoperate, and that let the Argon2
+defaults be retuned without orphaning existing images.
+
+### 6.4 How this lands on open knob #5
+
+Knob #5 ("one product or two?") is really a custody question, and the two
+answers have different revenue physics:
+
+| | Custody with the customer | Custody with us |
+|---|---|---|
+| What is sold | software + format permanence | storage duration (§4) |
+| Guarantee | "decodable in 2036 without us" | "these bytes survive N months" |
+| Metering | per licence / per seat | GB-months |
+| Revenue | one-time or per-seat, low LTV | recurring, higher LTV |
+| Trust story | structural — there is no server | promissory — we cannot read it |
+| Survives vendor death | yes | no |
+
+Both run on the same crypto core, so this is a packaging fork rather than a
+rewrite. A staged reading: ship the local tier as the free / one-time trust demo
+and funnel, and treat §4's escrow tiers as a later, separately-architected
+product whose upgrade pitch stays honest — you are not buying secrecy, which you
+already had, but durability, which local custody genuinely cannot give you (a
+lost laptop is a lost secret).
+
+One line needs writing once and then never softening: if escrow ships, "the
+secret never leaves your device" becomes "your *key* never leaves your device."
+Users read those as the same sentence right up until a journalist does not.
