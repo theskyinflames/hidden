@@ -310,3 +310,64 @@ lost laptop is a lost secret).
 One line needs writing once and then never softening: if escrow ships, "the
 secret never leaves your device" becomes "your *key* never leaves your device."
 Users read those as the same sentence right up until a journalist does not.
+
+### 6.5 Where the guarantee lives
+
+§6.3 decides *to* publish; this decides *where*. The distinction matters because
+the promise is "decodable in 2036 **without us**" — anything served from our own
+domain fails on exactly the day it is needed.
+
+**Decided against:**
+
+- **A third tab in the web app.** The nav is two verbs — *Hide a secret* /
+  *Reveal a secret* — and a reference document is not a third action. If the
+  spec is surfaced in the app at all it belongs behind a footer link to a static
+  page, not as a peer of the two things the app does.
+- **A spec pointer in the output PNG.** Carrying a URL in a `tEXt` chunk would
+  make the image self-describing to a human, converting the detectability
+  conceded in §6.3 ("a tool can spot the fixed header slot") into a legible
+  label announcing that the file carries a secret. Too large a concession.
+
+**Decided: a separate public repository, distinct from the implementation
+repo.** This is the clean resolution of §6.3's tension — it publishes the
+*format* without open-sourcing the *product*. The implementation repo stays
+private; the spec repo carries everything a stranger needs to decode an image
+after we are gone.
+
+**Consequence to accept: the spec repo has to carry a reference decoder.**
+§6.2's second deliverable is a signed offline decoder, and the word that makes
+it credible is *reproducible*. A binary nobody can rebuild from source is a
+promise, not a guarantee — and it is the same kind of promise the escrow model
+makes, which is what local custody was supposed to avoid. Reproducibility needs
+source. So the spec repo carries a **minimal, reveal-only reference decoder**:
+no UI, no hide path, no product code, implementing nothing beyond the published
+spec. It gives away no more than `SPEC.md` already does, and it is what turns
+the guarantee from a document into something a non-cryptographer can actually
+run.
+
+**Contents of the spec repo:**
+
+| Artifact | Purpose |
+|---|---|
+| `SPEC.md` | the normative format, versioned per format version, English only |
+| Reference decoder | reveal-only, minimal deps, reproducible build, signed releases |
+| Test vectors | a handful of (carrier PNG, passphrase, expected secret) triples that pin the format and let any re-implementation prove itself |
+| Compatibility statement | the §6.2 commitment: every future version reads every past format version |
+
+Test vectors are what make a spec genuinely re-implementable rather than
+nominally public; for a crypto format they are the difference between a document
+and a standard.
+
+**Mirroring.** At least one copy outside our control, or the "without us" clause
+is unbacked: an Internet Archive snapshot at minimum, and a Zenodo DOI per
+format version if a citable frozen artifact is wanted.
+
+**Interim state.** `SPEC.md` currently lives in this repository so the format
+is written down and reviewable now; moving it — with the reference decoder and
+test vectors — into the public spec repo is the step that actually delivers the
+guarantee, and is still pending.
+
+**Still open:** whether the reference decoder is a second Go implementation or
+the extracted reveal path of the existing `internal/lib`; and whether the spec
+repo is versioned in lockstep with the format version or carries all versions in
+one document.
