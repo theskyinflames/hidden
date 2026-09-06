@@ -190,3 +190,15 @@ work:
   no volatile-write guarantee. It shrinks the exposure window rather than
   eliminating it. **In the browser this is weaker still** — a JS/GC/WASM runtime
   gives even less control over copies, so the in-product copy says so plainly.
+
+## License
+
+[MIT](LICENSE). The format specification ([`SPEC.md`](SPEC.md)) and the
+conformance vectors in [`spec-vectors/`](spec-vectors/) are published under the
+same terms — re-implement the format freely; that is what they are for.
+
+**Not independently audited.** The crypto is built from standard, well-regarded
+primitives (Argon2id, HKDF, XChaCha20-Poly1305) via `golang.org/x/crypto`, and
+the reasoning behind each choice is written down in
+[`SECURITY_TODO.md`](SECURITY_TODO.md) — but no third party has reviewed this
+code. Treat it accordingly.

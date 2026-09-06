@@ -72,7 +72,7 @@ So the document cannot quietly fall behind the implementation: whichever side a
 change starts on, something fails until both are updated deliberately — along
 with the format version, per SPEC.md §13.
 
-`spike/specdecoder` is the natural seed for the reveal-only reference decoder
-described in `HOW-TO-MONETIZE.md` §6.5, and should travel with `SPEC.md` when the
-spec moves to its own repository. `spike/specverify` is just a readable
+`spike/specdecoder` doubles as the reveal-only reference decoder for `SPEC.md` —
+minimal dependencies and readable end to end, so a re-implementation has a worked
+example to check itself against. `spike/specverify` is just a readable
 command-line front end to it.

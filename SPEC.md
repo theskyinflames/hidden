@@ -10,8 +10,18 @@ to write an independent decoder without reference to the `hidden` source code.
 
 Its purpose is durability: a carrier image must remain decodable by anyone
 holding the passphrase, indefinitely, without depending on the continued
-existence of this project. See `HOW-TO-MONETIZE.md` §6.2–6.5 for why that
-commitment exists.
+existence of this project. A secret hidden today should still come back out in
+ten years, even if this repository is gone — which is only true if the format is
+written down well enough for a stranger to re-implement, and if every future
+version of the tool keeps reading every past format version. That
+backwards-compatibility commitment is why the header stores the exact Argon2
+parameters an image was made with (§4) rather than assuming the current
+defaults.
+
+The conformance vectors in `spec-vectors/` and the independent decoder in
+`spike/specdecoder/` exist to keep this document honest: the decoder is written
+from this text alone and shares no code with the implementation, so if the two
+drift apart, the test suite fails.
 
 The key words **MUST**, **MUST NOT**, **SHOULD**, and **MAY** are to be
 interpreted as described in RFC 2119.
