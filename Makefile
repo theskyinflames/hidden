@@ -15,6 +15,14 @@ wasm:
 install:
 	cd cmd/hidden && go install .
 
+# Serve the browser app locally through cmd/hidden-web, with the same security
+# headers the deployed container sends (see DOCKERIZE_AND_DEPLOY.md). Builds the
+# WASM module first, since web/ is incomplete without it. Override the port with
+# `make serve PORT=9000`.
+PORT ?= 8000
+serve: wasm
+	go run ./cmd/hidden-web -dir web -port $(PORT)
+
 test:
 	go test -race ./...
 
