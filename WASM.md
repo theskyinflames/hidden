@@ -113,10 +113,9 @@ Not expected to be blockers, but measured numbers should precede the UI.
 
 - **Remote authentication / authorization per request.** The local-first WASM
   model has no server to authenticate against: everything runs in the user's
-  browser, so there is nothing to protect with request auth today. Once the app
-  works well enough, a later phase can add remote auth/authz per request (e.g.
-  if a licensing/entitlement backend or an optional server-assisted mode is
-  introduced). Intentionally out of scope for now — do not build it yet.
+  browser, so there is nothing to protect with request auth today. It would only
+  become relevant if an optional server-assisted mode were ever introduced, and
+  no such mode is planned. Intentionally out of scope — do not build it.
 
 ## Plan (ordered)
 
