@@ -1,0 +1,393 @@
+# Dockerize & Deploy Plan
+
+How the browser app gets from a clean checkout to a public URL: a small Go
+static server, a two-stage image with no shell and no toolchain, and a
+scale-to-zero container runtime.
+
+The site is static and has no backend — a CDN would serve it. The reason to
+write a server anyway is **response headers**. A `<meta>` CSP silently ignores
+`frame-ancestors`, so a page with a passphrase field hosted on GitHub Pages has
+no clickjacking defence, and no free static tier will serve brotli-11
+precompressed bytes. Owning the server buys both, plus a deployment that is
+reproducible from one command. The cost is an image to rebuild when a CVE
+lands, a runtime to pay for, and a cold start.
+
+## Architecture
+
+```
+repo @ main                            no build outputs committed;
+    │                                  web/hidden.wasm stays gitignored
+    │  docker build
+    ▼
+build stage · golang:1.26-bookworm
+    ├ GOOS=js GOARCH=wasm       →  web/hidden.wasm        4.05 MB
+    ├ cp $GOROOT/lib/wasm/…     →  web/wasm_exec.js       toolchain-matched
+    ├ CGO_ENABLED=0             →  /out/hidden-web        the server
+    └ brotli -q 11 / gzip -9    →  *.br  *.gz             870 KB total
+    │  COPY — the binary and 8 allowlisted assets, nothing else
+    ▼
+runtime image · gcr.io/distroless/static-debian12:nonroot
+    no shell · no package manager · no Go toolchain · uid 65532 · read-only
+    │  push — GHCR (public) + Artifact Registry (what Cloud Run pulls)
+    ▼
+Cloud Run · managed TLS · scales to zero · injects $PORT
+    │  HTTPS — 8 files, 870 KB brotli
+    ▼
+──────────────────────── trust boundary ────────────────────────
+browser tab
+    Argon2id · HKDF · XChaCha20-Poly1305 execute here
+    the passphrase, the secret and the image never leave the page
+```
+
+Everything security-critical happens below the boundary. The container is a
+byte pipe: it can serve a bad `hidden.wasm`, but it cannot read a passphrase,
+because it never receives one.
+
+**`cmd/hidden-web` must not import `internal/lib` or `internal/app`.** It is a
+file server on the standard library alone. That keeps the small-dependency
+claim in [README.md](README.md) true, and it draws a sharp line for anyone
+reviewing the deployment: compromising the running container cannot weaken the
+cryptography, because none is there to weaken. The one thing a compromised
+server *can* do is serve a modified WASM module — which is why publishing the
+module's build hash is worth more once the site is containerized than it was
+before.
+
+## Decisions
+
+| | |
+|---|---|
+| Server | `cmd/hidden-web`, standard library only |
+| Assets | served from a directory copied into the image, not embedded |
+| Base image | `gcr.io/distroless/static-debian12:nonroot` |
+| Runtime | Cloud Run (scale to zero) |
+| Port | `-port` flag › `$PORT` env › `8080` |
+| Registry | GHCR for the public image, Artifact Registry for the deploy |
+| CI auth | Workload Identity Federation, no long-lived key |
+
+## The server
+
+### Port configuration
+
+Three sources, highest precedence first:
+
+| Source | Form | Wins when |
+|---|---|---|
+| Flag | `-port 9000` | Always, if passed. Local development, and overriding a platform default. |
+| Environment | `PORT=8080` | No flag given. The contract Cloud Run, Fly and App Runner all expect. |
+| Default | `8080` | Neither given. Above 1024, so the container never needs `CAP_NET_BIND_SERVICE`. |
+
+Bind `0.0.0.0`, not `localhost` — a container listening on loopback accepts
+nothing from outside and is the classic first-deploy failure. Validate the port
+is in 1–65535 and fail loudly at startup rather than binding something
+surprising, and log which source the value came from so a misconfigured deploy
+is one log line to diagnose.
+
+### Response headers
+
+The reason for writing a server rather than reaching for a static host.
+Applied to every response:
+
+| Header | Value | Why |
+|---|---|---|
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' blob: data:; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` | `'wasm-unsafe-eval'` is mandatory or WebAssembly never compiles; `worker-src` is mandatory or the worker never starts. `frame-ancestors` is the one a meta tag cannot deliver. |
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` | Gate behind a flag — sending HSTS over plain HTTP during local development poisons your own browser for that host. |
+| `X-Content-Type-Options` | `nosniff` | Stops a browser second-guessing `application/wasm`. |
+| `Referrer-Policy` | `no-referrer` | Already in the page's meta tag; as a header it covers non-document responses too. |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), usb=(), payment=()` | The app needs none of them. |
+| `Cross-Origin-Opener-Policy` | `same-origin` | Everything is same-origin already, so nothing breaks. |
+
+### Precompressed assets
+
+Brotli at quality 11 is far too slow to run per request, which is why
+general-purpose hosts do not offer it. Compressing once at build time and
+serving the result is strictly better, and it needs **no Go brotli
+dependency** — the build stage runs the `brotli` CLI and the server picks a
+file.
+
+| Asset | Raw | Brotli q11 |
+|---|---:|---:|
+| `hidden.wasm` | 4,048,817 | 849,605 |
+| `i18n.js` | 18,481 | 5,165 |
+| `app.js` | 18,026 | 4,979 |
+| `wasm_exec.js` | 16,992 | 3,753 |
+| `index.html` | 9,130 | 2,029 |
+| `styles.css` | 6,776 | 1,768 |
+| `hidden.js` | 3,491 | 1,291 |
+| `hidden.worker.js` | 2,715 | 1,075 |
+| **Total** | **4,124,428** | **869,665** |
+
+A cold visitor pays **870 KB** instead of 4.12 MB — a 4.7× reduction, and the
+WASM module is 98% of it. Two rules the negotiation must follow: derive
+`Content-Type` from the *original* extension, not from `.br`, and always send
+`Vary: Accept-Encoding` or a cache will hand a brotli body to a client that
+cannot read it.
+
+### Caching
+
+The assets are not fingerprinted — `hidden.worker.js` hardcodes
+`fetch("./hidden.wasm")`, so renaming files means rewriting references. Not
+worth it. Use a strong `ETag` (the content hash, computed once at startup) with
+`Cache-Control: no-cache`. Repeat visitors then pay one conditional request and
+get a 304 on the 4 MB module — correct immediately, and never serves a stale
+WASM after a deploy.
+
+### Also on the server
+
+- `/healthz` → 200. Container runtimes want a liveness target that is not the app.
+- Serve only the 8-file allowlist; 404 everything else. No directory listings,
+  no path traversal surface.
+- Explicit `ReadHeaderTimeout` and read/write timeouts. Go's zero-value
+  `http.Server` has none, and an exposed listener with no timeouts is a
+  slowloris target.
+- Graceful shutdown on `SIGTERM` — Cloud Run sends it before killing the instance.
+
+## The image
+
+Two stages. The builder has the Go toolchain and the brotli CLI; the runtime
+has neither, nor a shell, nor a package manager. Note the explicit file
+allowlist in the copy step — that is what keeps `web/README.md` and
+`web/smoke.html` out of the published site, and an allowlist fails safe in a
+way an `rm` does not.
+
+```dockerfile
+# syntax=docker/dockerfile:1.7
+
+FROM golang:1.26-bookworm@sha256:<pin> AS build
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends brotli \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+
+# the WASM module and its toolchain-matched loader
+RUN GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" \
+      -o web/hidden.wasm ./cmd/hidden-wasm \
+ && cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
+
+# the server
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" \
+      -o /out/hidden-web ./cmd/hidden-web
+
+# allowlist the published assets, then precompress
+RUN mkdir -p /out/web \
+ && cd web \
+ && cp index.html styles.css app.js i18n.js \
+       hidden.js hidden.worker.js hidden.wasm wasm_exec.js /out/web/ \
+ && cd /out/web \
+ && for f in *; do brotli -q 11 -k "$f"; gzip -9 -k "$f"; done
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/hidden-web /hidden-web
+COPY --from=build /out/web /web
+ENV PORT=8080
+EXPOSE 8080
+USER nonroot:nonroot
+ENTRYPOINT ["/hidden-web", "-dir", "/web"]
+```
+
+A `.dockerignore` covering `.git`, `bin/`, `web/hidden.wasm`,
+`web/wasm_exec.js` and `web/smoke.html` keeps the build context small and stops
+a stale local build output shadowing the one the stage just produced.
+
+### Runtime posture
+
+- `distroless/static` — no shell means no interactive foothold after an RCE,
+  and the CVE surface is a fraction of `alpine` or `nginx`.
+- `nonroot` (uid 65532), read-only root filesystem, all capabilities dropped.
+  The process writes nothing.
+- Estimated image size ≈ **15 MB** — 4.1 MB assets, ~1.9 MB compressed
+  variants, ~7 MB static Go binary, ~2 MB base. *Estimated, not measured;
+  confirm on the first build.*
+
+### Local development
+
+Day to day you do not need a container at all:
+
+```sh
+make wasm
+go run ./cmd/hidden-web -dir web -port 8000
+```
+
+That serves the real site with the real headers. For the image itself, install
+`podman` — rootless by default, no daemon, and `podman build` / `podman run`
+are drop-in for the Docker commands.
+
+## Where to run it
+
+| Runtime | Idle cost | Trade-off |
+|---|---|---|
+| **Cloud Run** (recommended) | Scales to zero | Managed TLS and custom domains, one-command image deploys, generous always-free tier. Pulls only from Artifact Registry, so the image needs pushing there even if GHCR is the public copy. |
+| Fly.io | Scales to zero | Anycast and easy multi-region; closest thing to a tie. Pick it to avoid creating a GCP project, or to get an EU-local machine. |
+| Azure Container Apps | Scales to zero | Equivalent capability. Choose on existing account, not merit. |
+| AWS App Runner | Always billed | No scale-to-zero: a monthly floor for a site that may serve nothing for days. Wrong shape. |
+
+### Cost shape
+
+Compute rounds to nothing — the container is idle between requests and scaled
+to zero when nobody visits. Egress is the only line that grows with traffic,
+and it is arithmetic from the measured payload: **0.87 GB per 1,000 cold
+visitors**, less for anyone whose cache revalidates to a 304. Ten thousand
+visitors a month is under nine gigabytes. Check current per-GB egress rates
+rather than trusting a figure quoted here; the order of magnitude is single
+dollars.
+
+### Service settings
+
+- **Concurrency high** (80+). A file server with no per-request state — one
+  instance absorbs everything this site will see.
+- **min-instances 0** to start. A static Go binary boots in milliseconds, so
+  cold start is platform overhead, around a second. Revisit only if that
+  first-visit delay bothers you.
+- **max-instances low** (2–3). The only thing standing between a traffic spike
+  and a surprise bill.
+- **Memory 128–256 MiB.** All the Argon2 memory is spent in the visitor's
+  browser, not here.
+
+## The pipeline
+
+One workflow on push to `main`: test, build, push, deploy. Tag images with the
+commit SHA rather than `latest`, so a rollback is redeploying a known digest
+instead of rebuilding and hoping.
+
+- `go test -race ./...` — including the spec-decoder conformance suite that
+  keeps [SPEC.md](SPEC.md) honest.
+- `golangci-lint` at a version pinned to the toolchain (see *Details that will
+  bite*, below).
+- `docker buildx build --push` to GHCR — public, pullable, a portfolio artifact
+  in itself — and to Artifact Registry, which is what Cloud Run can pull.
+- `gcloud run deploy --image ...@sha256:<digest>` — deploy the digest just
+  built, never a moving tag.
+
+Authenticate with **Workload Identity Federation**, not a service-account JSON
+key in a repository secret. GitHub's OIDC token is exchanged for short-lived
+GCP credentials, so there is no long-lived secret to leak and nothing to
+rotate. On a public security tool, a committed key pattern would undercut
+everything else the project argues for.
+
+## Explicitly deferred — not now
+
+- **Embedding the assets into the binary.** A `//go:embed` behind a build tag
+  would make the image a single file on `scratch`. Left out deliberately: the
+  embed target cannot compile in a fresh clone, because `web/hidden.wasm` is
+  gitignored, so a plain `go build ./...` would break for anyone cloning the
+  repo. A build tag keeps that working — but it is a refinement, not a starting
+  point.
+- **An image for the CLI.** `cmd/hidden` reads a passphrase from an interactive
+  terminal, so a container adds friction rather than removing it: a user would
+  need `-it` and a volume mount just to reach their own files. Ship the CLI as
+  tagged binaries instead and let the image be the website alone.
+- **Fingerprinted asset filenames.** Would allow immutable caching, but
+  `hidden.worker.js` hardcodes `./hidden.wasm` and the loader path is fixed.
+  ETag revalidation gets most of the benefit for none of the rewriting.
+
+## Details that will bite
+
+- **`application/wasm` works in distroless.** `.wasm` is in Go's *builtin* MIME
+  table (`mime/type.go`), not merely in `/etc/mime.types`, so it resolves
+  correctly in an image that has no such file. Nothing to configure.
+  `.webmanifest` is **not** in that table and resolves to empty — when the PWA
+  work in [UI.md](UI.md) lands, register it explicitly.
+- **Pin one Go version everywhere.** `go.mod` declares `go 1.26.5`; a newer
+  local toolchain is what currently makes `golangci-lint` panic
+  (`file requires newer Go version go1.27 (application built with go1.26)`).
+  `make wasm` copies `wasm_exec.js` from `$(go env GOROOT)/lib/wasm/`, so the
+  loader and the module must come from the same toolchain — which the
+  Dockerfile guarantees by doing both in one stage. Pin the builder image by
+  digest and use the same version in CI so all three agree.
+- **No CORS configuration needed.** `hidden.worker.js` uses
+  `importScripts("./wasm_exec.js")` and `fetch("./hidden.wasm")` — both
+  same-origin relative. `worker-src 'self'` and `connect-src 'self'` cover it.
+- **HSTS behind a TLS-terminating proxy.** Cloud Run terminates TLS and
+  forwards plain HTTP with `X-Forwarded-Proto`. The server never sees HTTPS, so
+  gate HSTS behind an explicit flag set in the deploy rather than inferring it,
+  and leave it off locally or you will pin your own browser to HTTPS for
+  `localhost`.
+
+## To-do
+
+Ordered. Each step is independently verifiable, and steps 1–3 need no cloud
+account and cost nothing.
+
+### 1 — The server
+
+- [ ] `cmd/hidden-web`: port resolution (`-port` › `$PORT` › `8080`), bound to
+      `0.0.0.0`, with the resolved source logged and an out-of-range value
+      rejected at startup.
+- [ ] Serve an 8-file allowlist from `-dir`; 404 everything else, no directory
+      listing.
+- [ ] The full header set from *Response headers*, with HSTS behind a flag.
+- [ ] `Accept-Encoding` negotiation over the precompressed `.br` / `.gz`
+      siblings, with `Vary: Accept-Encoding` and the `Content-Type` taken from
+      the original extension.
+- [ ] Strong `ETag` per asset, computed once at startup, plus
+      `Cache-Control: no-cache`.
+- [ ] `/healthz` → 200.
+- [ ] Explicit `ReadHeaderTimeout` and read/write timeouts; graceful shutdown
+      on `SIGTERM`.
+- [ ] `httptest` coverage for the parts that are easy to get subtly wrong: flag
+      beats env beats default; a `.br` response still carries
+      `application/wasm`; a client sending no `Accept-Encoding` gets the raw
+      file; a path outside the allowlist 404s.
+- [ ] `make serve` target, then hide and reveal a real secret through it.
+
+### 2 — The image
+
+- [ ] Install `podman`.
+- [ ] `Dockerfile` per the section above, builder image pinned by digest.
+- [ ] `.dockerignore` — `.git`, `bin/`, `web/hidden.wasm`, `web/wasm_exec.js`,
+      `web/smoke.html`.
+- [ ] `make image` and `make image-run` targets.
+- [ ] Build it. Confirm the real size against the ~15 MB estimate.
+- [ ] Run it on a **non-default** port two ways — `-port` and `PORT` — to prove
+      both paths work.
+- [ ] Confirm the image has no shell, and that `web/README.md` and
+      `web/smoke.html` did not travel.
+
+### 3 — Verify the headers before anything is public
+
+The whole justification for this architecture. Prove it locally rather than
+discovering it after launch.
+
+- [ ] `curl -sI localhost:8080/` — every header from the table present.
+- [ ] `curl -sH 'Accept-Encoding: br' -o /dev/null -w '%{size_download} %{content_type}\n' localhost:8080/hidden.wasm`
+      — expect `849605 application/wasm`.
+- [ ] `curl -sI localhost:8080/README.md` → 404.
+- [ ] Load it in a browser with the console open. A CSP that forgot
+      `'wasm-unsafe-eval'` or `worker-src` fails here and nowhere else.
+
+### 4 — Registry and CI
+
+- [ ] Test-and-lint workflow first, with `golangci-lint` pinned to the
+      toolchain — this is what makes the lint gate run at all, and it gates
+      everything after it.
+- [ ] Build and push to GHCR on push to `main`, tagged with the commit SHA.
+- [ ] GCP project, Artifact Registry repository, Workload Identity Federation
+      binding. No JSON key in a repository secret.
+
+### 5 — Deploy
+
+- [ ] `gcloud run deploy` with the service settings above; confirm `$PORT`
+      injection works with no flag passed.
+- [ ] Custom domain and TLS certificate, if one was decided on.
+- [ ] Re-run the step 3 header checks against the live URL — a proxy in front
+      can add, strip or rewrite headers.
+- [ ] Round-trip a CLI-produced PNG through the deployed site. It is the
+      cross-front-end guarantee [README.md](README.md) makes.
+
+### 6 — Before sharing the link
+
+Not blocked by the container, but blocked by nothing else either.
+
+- [ ] Mobile testing against the deployed site on a real mid or low-end phone —
+      the open item in [UI.md](UI.md), and the browser default is a 128 MiB
+      Argon2 allocation.
+- [ ] An "unaudited" caveat in the app footer, in all three locales
+      (`web/i18n.js`). The disclaimer in [README.md](README.md) is not
+      somewhere visitors look.
+- [ ] `SECURITY.md` with a disclosure address.
+- [ ] Favicon, meta description and social preview image.
+- [ ] Publish the WASM module's build hash. It matters more now, not less: it
+      is what lets a visitor verify the container served them the module the
+      source actually builds.
