@@ -10,9 +10,9 @@
 // It is not part of the shipped tool, and is not optimized. Section references
 // in the comments point at SPEC.md.
 //
-// This is the natural seed for the reference decoder described in
-// HOW-TO-MONETIZE.md §6.5, and should travel with SPEC.md when the
-// specification moves to its own repository.
+// It doubles as the reference decoder for SPEC.md: minimal dependencies,
+// reveal-only, and readable end to end, so anyone re-implementing the format
+// has a worked example to check themselves against.
 package specdecoder
 
 import (
