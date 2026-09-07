@@ -206,8 +206,8 @@ a stale local build output shadowing the one the stage just produced.
 Day to day you do not need a container at all:
 
 ```sh
-make wasm
-go run ./cmd/hidden-web -dir web -port 8000
+make serve            # builds the WASM module, then serves web/ on :8000
+make serve PORT=9000  # or on any other port
 ```
 
 That serves the real site with the real headers. For the image itself, install
@@ -312,25 +312,48 @@ account and cost nothing.
 
 ### 1 — The server
 
-- [ ] `cmd/hidden-web`: port resolution (`-port` › `$PORT` › `8080`), bound to
+Landed in `cmd/hidden-web` (#38), standard library only.
+
+- [x] `cmd/hidden-web`: port resolution (`-port` › `$PORT` › `8080`), bound to
       `0.0.0.0`, with the resolved source logged and an out-of-range value
-      rejected at startup.
-- [ ] Serve an 8-file allowlist from `-dir`; 404 everything else, no directory
-      listing.
-- [ ] The full header set from *Response headers*, with HSTS behind a flag.
-- [ ] `Accept-Encoding` negotiation over the precompressed `.br` / `.gz`
+      rejected at startup. *(A flag value of zero means unset rather than
+      "ephemeral port", which would leave the container reachable on an address
+      nobody can predict.)*
+- [x] Serve an 8-file allowlist from `-dir`; 404 everything else, no directory
+      listing. *(Assets are read into memory at startup, so a request either
+      names an allowlisted asset or gets a 404 — there is no filesystem lookup
+      for a request-supplied path, and so no traversal surface.)*
+- [x] The full header set from *Response headers*, with HSTS behind a flag.
+      *(Applied to every response, including 404s and 405s.)*
+- [x] `Accept-Encoding` negotiation over the precompressed `.br` / `.gz`
       siblings, with `Vary: Accept-Encoding` and the `Content-Type` taken from
-      the original extension.
-- [ ] Strong `ETag` per asset, computed once at startup, plus
-      `Cache-Control: no-cache`.
-- [ ] `/healthz` → 200.
-- [ ] Explicit `ReadHeaderTimeout` and read/write timeouts; graceful shutdown
+      the original extension. *(The siblings are optional: a working tree has
+      none, since only the image build writes them.)*
+- [x] Strong `ETag` per asset, computed once at startup, plus
+      `Cache-Control: no-cache`. *(One hash per resource, suffixed per encoding
+      — different encodings are different representations and must not share a
+      tag.)*
+- [x] `/healthz` → 200.
+- [x] Explicit `ReadHeaderTimeout` and read/write timeouts; graceful shutdown
       on `SIGTERM`.
-- [ ] `httptest` coverage for the parts that are easy to get subtly wrong: flag
+- [x] `httptest` coverage for the parts that are easy to get subtly wrong: flag
       beats env beats default; a `.br` response still carries
       `application/wasm`; a client sending no `Accept-Encoding` gets the raw
-      file; a path outside the allowlist 404s.
-- [ ] `make serve` target, then hide and reveal a real secret through it.
+      file; a path outside the allowlist 404s. *(Mutation-checked: dropping
+      `'wasm-unsafe-eval'`, treating `q=0` as acceptance, taking the content
+      type from the `.br` sibling, omitting `Vary`, sharing one entity tag
+      across encodings, replacing the allowlist with a directory read, and
+      sending HSTS unconditionally each fail at least one test.)*
+- [~] `make serve` target, then hide and reveal a real secret through it.
+      *(Target added — `make serve PORT=9000` to override. **The browser
+      round-trip is still pending**, and it is the check that matters: a CSP
+      that got `'wasm-unsafe-eval'` or `worker-src` wrong fails in a browser
+      console and nowhere else.)*
+
+**Not covered by the tests: the listener itself.** They drive `ServeHTTP`
+through `httptest.NewRecorder`, which exercises the whole handler — content
+negotiation, conditional requests, `ServeContent` — but not the TCP wiring.
+Step 3 closes that gap against a real socket.
 
 ### 2 — The image
 
