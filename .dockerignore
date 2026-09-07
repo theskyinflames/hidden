@@ -1,0 +1,14 @@
+# The build context carries source and nothing else.
+#
+# web/hidden.wasm and web/wasm_exec.js matter most: they are produced by the
+# build stage, and a stale local copy in the context would be overwritten
+# anyway, but shipping one wastes transfer and invites confusion about which
+# module the image actually serves.
+.git
+.claude
+bin/
+web/hidden.wasm
+web/wasm_exec.js
+web/smoke.html
+spike/wasm/app.wasm
+*.test
