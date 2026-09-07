@@ -23,6 +23,30 @@ PORT ?= 8000
 serve: wasm
 	go run ./cmd/hidden-web -dir web -port $(PORT)
 
+# Container image (see DOCKERIZE_AND_DEPLOY.md). The build stage produces the
+# WASM module, the server and the precompressed assets, so `image` works from a
+# clean checkout with nothing built first. Override the tool with
+# `make image CONTAINER=docker`.
+IMAGE     ?= hidden-web
+CONTAINER ?= podman
+
+image:
+	$(CONTAINER) build -t $(IMAGE) .
+
+# Run it the way the deployment does: unprivileged, read-only root filesystem,
+# no capabilities. This is also the PORT-environment path every container
+# runtime uses to tell the server where to listen.
+image-run: image
+	$(CONTAINER) run --rm --read-only --cap-drop=ALL \
+		-p $(PORT):8080 -e PORT=8080 $(IMAGE)
+
+# The other port path: arguments after the image name are appended to the
+# image's ENTRYPOINT, so -port reaches the server and takes precedence over the
+# PORT baked into the image.
+image-run-flag: image
+	$(CONTAINER) run --rm --read-only --cap-drop=ALL \
+		-p $(PORT):9090 $(IMAGE) -port 9090
+
 test:
 	go test -race ./...
 
