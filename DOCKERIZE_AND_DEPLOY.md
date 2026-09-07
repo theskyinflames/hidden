@@ -397,6 +397,18 @@ proved in one pass.
 - [ ] Build and push to GHCR on push to `main`, tagged with the commit SHA.
 - [ ] GCP project, Artifact Registry repository, Workload Identity Federation
       binding. No JSON key in a repository secret.
+- [ ] Automate the base-image digest bumps. The pins in the
+      [`Dockerfile`](Dockerfile) are deliberately frozen, which also means a
+      CVE fix in `golang:1.26-bookworm` or in the distroless base reaches the
+      image only when somebody re-pins it — and nothing announces that. A
+      `.github/dependabot.yml` with `package-ecosystem: docker` watches both
+      `FROM` lines and opens a PR when a pinned digest falls behind its tag,
+      which is the whole point: the update arrives as a reviewable diff and a
+      green build rather than as a silent change under a moving tag. Renovate
+      does the same job if it is already in use elsewhere; Dependabot is
+      GitHub-native and needs no app installed. Either way the manual path
+      stays valid — `podman pull` the tag, then
+      `podman image inspect <image> --format '{{index .RepoDigests 0}}'`.
 
 ### 5 — Deploy
 
