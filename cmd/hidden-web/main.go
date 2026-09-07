@@ -47,7 +47,7 @@ func run(args []string) int {
 		hsts = fs.Bool("hsts", false, "send Strict-Transport-Security; only set this when served over TLS")
 	)
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), `hidden-web serves the browser app as static files.
+		_, _ = fmt.Fprintln(fs.Output(), `hidden-web serves the browser app as static files.
 
 Usage:
   hidden-web [-port N] [-dir path] [-hsts]
