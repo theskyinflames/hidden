@@ -143,49 +143,23 @@ WASM after a deploy.
 
 ## The image
 
+See [`Dockerfile`](Dockerfile) — this section explains the choices rather than
+repeating the file, so the two cannot drift.
+
 Two stages. The builder has the Go toolchain and the brotli CLI; the runtime
-has neither, nor a shell, nor a package manager. Note the explicit file
-allowlist in the copy step — that is what keeps `web/README.md` and
-`web/smoke.html` out of the published site, and an allowlist fails safe in a
-way an `rm` does not.
+has neither, nor a shell, nor a package manager. Three details carry weight:
 
-```dockerfile
-# syntax=docker/dockerfile:1.7
-
-FROM golang:1.26-bookworm@sha256:<pin> AS build
-RUN apt-get update \
- && apt-get install -y --no-install-recommends brotli \
- && rm -rf /var/lib/apt/lists/*
-WORKDIR /src
-COPY go.mod go.sum ./
-RUN go mod download
-COPY . .
-
-# the WASM module and its toolchain-matched loader
-RUN GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" \
-      -o web/hidden.wasm ./cmd/hidden-wasm \
- && cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
-
-# the server
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" \
-      -o /out/hidden-web ./cmd/hidden-web
-
-# allowlist the published assets, then precompress
-RUN mkdir -p /out/web \
- && cd web \
- && cp index.html styles.css app.js i18n.js \
-       hidden.js hidden.worker.js hidden.wasm wasm_exec.js /out/web/ \
- && cd /out/web \
- && for f in *; do brotli -q 11 -k "$f"; gzip -9 -k "$f"; done
-
-FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=build /out/hidden-web /hidden-web
-COPY --from=build /out/web /web
-ENV PORT=8080
-EXPOSE 8080
-USER nonroot:nonroot
-ENTRYPOINT ["/hidden-web", "-dir", "/web"]
-```
+- **The WASM module and `wasm_exec.js` are produced in the same stage.** The
+  loader must come from the toolchain that compiled the module, and building
+  both from one image is what guarantees it.
+- **The published assets are copied by allowlist**, not by copying `web/` and
+  deleting afterwards. `web/README.md` and `web/smoke.html` live in that
+  directory, and an allowlist fails safe where a deletion does not. The list is
+  the same one `cmd/hidden-web` refuses to start without, and a unit test holds
+  the two together.
+- **`set -eu` in that step**, because the commands are chained with `;` and
+  Docker only checks the exit status of the last one — without it a failed copy
+  would produce a half-populated site and a green build.
 
 A `.dockerignore` covering `.git`, `bin/`, `web/hidden.wasm`,
 `web/wasm_exec.js` and `web/smoke.html` keeps the build context small and stops
@@ -197,9 +171,10 @@ a stale local build output shadowing the one the stage just produced.
   and the CVE surface is a fraction of `alpine` or `nginx`.
 - `nonroot` (uid 65532), read-only root filesystem, all capabilities dropped.
   The process writes nothing.
-- Estimated image size ≈ **15 MB** — 4.1 MB assets, ~1.9 MB compressed
-  variants, ~7 MB static Go binary, ~2 MB base. *Estimated, not measured;
-  confirm on the first build.*
+- Image size ≈ **15 MB**: a 6.77 MB static binary (measured with the
+  Dockerfile's flags), 6.15 MB of assets (4.12 MB raw + 0.87 MB brotli +
+  1.16 MB gzip), and roughly 2 MB of distroless base. Only the base figure is
+  still a guess — confirm the total on the first build.
 
 ### Local development
 
@@ -357,16 +332,37 @@ Step 3 closes that gap against a real socket.
 
 ### 2 — The image
 
-- [ ] Install `podman`.
-- [ ] `Dockerfile` per the section above, builder image pinned by digest.
-- [ ] `.dockerignore` — `.git`, `bin/`, `web/hidden.wasm`, `web/wasm_exec.js`,
-      `web/smoke.html`.
-- [ ] `make image` and `make image-run` targets.
+The files are written; **nothing has been built**, because there is no
+container runtime on the development machine and installing one needs `sudo`.
+Everything below that is still open is blocked on that first checkbox.
+
+- [ ] Install `podman` — rootless by default, no daemon, and `podman build` /
+      `podman run` are drop-in for the Docker commands. Everything else in this
+      step waits on it.
+- [~] `Dockerfile` per the section above. *(Written. The builder image is
+      **not** pinned by digest: resolving one needs a registry client, and
+      there is none here. Pin it with
+      `podman image inspect golang:1.26-bookworm --format '{{index .RepoDigests 0}}'`
+      after the first pull, and do the same for the distroless base.)*
+- [x] `.dockerignore` — `.git`, `bin/`, `web/hidden.wasm`, `web/wasm_exec.js`,
+      `web/smoke.html`, plus `.claude` and `spike/wasm/app.wasm`.
+- [x] `make image`, `make image-run` and `make image-run-flag` targets. *(The
+      last exists so the `-port` path is as mechanical to check as the `PORT`
+      one; `CONTAINER=docker` overrides the tool.)*
 - [ ] Build it. Confirm the real size against the ~15 MB estimate.
-- [ ] Run it on a **non-default** port two ways — `-port` and `PORT` — to prove
-      both paths work.
+- [ ] Run it on a **non-default** port two ways — `make image-run PORT=9000`
+      for the environment path, `make image-run-flag PORT=9000` for the flag.
 - [ ] Confirm the image has no shell, and that `web/README.md` and
-      `web/smoke.html` did not travel.
+      `web/smoke.html` did not travel. *(The copy logic itself was checked by
+      running the `RUN` body under `/bin/sh` outside a container: it produces
+      24 files — 8 assets with their `.br` and `.gz` siblings — and leaves both
+      of those behind. What is unverified is the image, not the shell script.
+      Note it must be `sh`, not the interactive shell: zsh does not word-split
+      `$ASSETS`, so a check run there silently proves nothing.)*
+
+A unit test guards the one piece of this that can rot silently: the
+Dockerfile's `ASSETS` list and `assetNames` in `cmd/hidden-web/site.go` must
+name the same files, or the image ships a set the server refuses to start on.
 
 ### 3 — Verify the headers before anything is public
 
