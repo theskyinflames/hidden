@@ -104,9 +104,13 @@ serving the result is strictly better, and it needs **no Go brotli
 dependency** — the build stage runs the `brotli` CLI and the server picks a
 file.
 
+Measured from the built image, so these are the bytes the site actually
+serves. The module is smaller than a `make wasm` build because the image
+compiles it with `-trimpath -ldflags="-s -w"`.
+
 | Asset | Raw | Brotli q11 |
 |---|---:|---:|
-| `hidden.wasm` | 4,048,817 | 849,605 |
+| `hidden.wasm` | 3,839,333 | 812,775 |
 | `i18n.js` | 18,481 | 5,165 |
 | `app.js` | 18,026 | 4,979 |
 | `wasm_exec.js` | 16,992 | 3,753 |
@@ -114,9 +118,9 @@ file.
 | `styles.css` | 6,776 | 1,768 |
 | `hidden.js` | 3,491 | 1,291 |
 | `hidden.worker.js` | 2,715 | 1,075 |
-| **Total** | **4,124,428** | **869,665** |
+| **Total** | **3,914,944** | **832,835** |
 
-A cold visitor pays **870 KB** instead of 4.12 MB — a 4.7× reduction, and the
+A cold visitor pays **833 KB** instead of 3.91 MB — a 4.7× reduction, and the
 WASM module is 98% of it. Two rules the negotiation must follow: derive
 `Content-Type` from the *original* extension, not from `.br`, and always send
 `Vary: Accept-Encoding` or a cache will hand a brotli body to a client that
@@ -171,10 +175,13 @@ a stale local build output shadowing the one the stage just produced.
   and the CVE surface is a fraction of `alpine` or `nginx`.
 - `nonroot` (uid 65532), read-only root filesystem, all capabilities dropped.
   The process writes nothing.
-- Image size ≈ **15 MB**: a 6.77 MB static binary (measured with the
-  Dockerfile's flags), 6.15 MB of assets (4.12 MB raw + 0.87 MB brotli +
-  1.16 MB gzip), and roughly 2 MB of distroless base. Only the base figure is
-  still a guess — confirm the total on the first build.
+- Image size **15.2 MB**, built and measured: a 6.18 MB static binary,
+  5.85 MB of assets (3.91 MB raw + 0.83 MB brotli + 1.10 MB gzip) and a
+  3.19 MB distroless base. The pre-build estimate was ~15 MB.
+- Both base images are pinned by digest. Re-pin with
+  `podman image inspect <image> --format '{{index .RepoDigests 0}}'` after
+  pulling a new tag; the pinned `golang:1.26-bookworm` is go1.26.8, which
+  satisfies the `go 1.26.5` in `go.mod`.
 
 ### Local development
 
@@ -332,33 +339,30 @@ Step 3 closes that gap against a real socket.
 
 ### 2 — The image
 
-The files are written; **nothing has been built**, because there is no
-container runtime on the development machine and installing one needs `sudo`.
-Everything below that is still open is blocked on that first checkbox.
+Done. Built and run with podman 6.1.1, rootless.
 
-- [ ] Install `podman` — rootless by default, no daemon, and `podman build` /
-      `podman run` are drop-in for the Docker commands. Everything else in this
-      step waits on it.
-- [~] `Dockerfile` per the section above. *(Written. The builder image is
-      **not** pinned by digest: resolving one needs a registry client, and
-      there is none here. Pin it with
-      `podman image inspect golang:1.26-bookworm --format '{{index .RepoDigests 0}}'`
-      after the first pull, and do the same for the distroless base.)*
+- [x] Install `podman` — rootless by default, no daemon, and `podman build` /
+      `podman run` are drop-in for the Docker commands.
+- [x] `Dockerfile` per the section above, with both base images pinned by
+      digest after the first pull.
 - [x] `.dockerignore` — `.git`, `bin/`, `web/hidden.wasm`, `web/wasm_exec.js`,
       `web/smoke.html`, plus `.claude` and `spike/wasm/app.wasm`.
 - [x] `make image`, `make image-run` and `make image-run-flag` targets. *(The
       last exists so the `-port` path is as mechanical to check as the `PORT`
       one; `CONTAINER=docker` overrides the tool.)*
-- [ ] Build it. Confirm the real size against the ~15 MB estimate.
-- [ ] Run it on a **non-default** port two ways — `make image-run PORT=9000`
-      for the environment path, `make image-run-flag PORT=9000` for the flag.
-- [ ] Confirm the image has no shell, and that `web/README.md` and
-      `web/smoke.html` did not travel. *(The copy logic itself was checked by
-      running the `RUN` body under `/bin/sh` outside a container: it produces
-      24 files — 8 assets with their `.br` and `.gz` siblings — and leaves both
-      of those behind. What is unverified is the image, not the shell script.
-      Note it must be `sh`, not the interactive shell: zsh does not word-split
-      `$ASSETS`, so a check run there silently proves nothing.)*
+- [x] Build it. **15.2 MB** against a ~15 MB estimate; the breakdown is under
+      *Runtime posture*.
+- [x] Run it on a **non-default** port two ways. `make image-run PORT=9000`
+      logs `port_source: PORT environment variable`;
+      `make image-run-flag PORT=9000` maps 9000→9090 and logs
+      `port_source: -port flag`, so the flag beats the `PORT` baked into the
+      image. Both serve the site, read-only and with all capabilities dropped.
+- [x] Confirm the image has no shell, and that `web/README.md` and
+      `web/smoke.html` did not travel. *(`podman export | tar -t` over the
+      whole filesystem: no `sh`, `bash`, `dash`, `busybox`, perl or python
+      anywhere, and `/web` holds exactly 24 files — the 8 assets with their
+      `.br` and `.gz` siblings. Neither excluded file is in the image, and the
+      server 404s both paths.)*
 
 A unit test guards the one piece of this that can rot silently: the
 Dockerfile's `ASSETS` list and `assetNames` in `cmd/hidden-web/site.go` must
@@ -366,15 +370,26 @@ name the same files, or the image ships a set the server refuses to start on.
 
 ### 3 — Verify the headers before anything is public
 
-The whole justification for this architecture. Prove it locally rather than
-discovering it after launch.
+Done. The whole justification for this architecture, proved locally rather than
+discovered after launch.
 
-- [ ] `curl -sI localhost:8080/` — every header from the table present.
-- [ ] `curl -sH 'Accept-Encoding: br' -o /dev/null -w '%{size_download} %{content_type}\n' localhost:8080/hidden.wasm`
-      — expect `849605 application/wasm`.
-- [ ] `curl -sI localhost:8080/README.md` → 404.
-- [ ] Load it in a browser with the console open. A CSP that forgot
-      `'wasm-unsafe-eval'` or `worker-src` fails here and nowhere else.
+Run against the container on port 9000, so the port paths and the headers were
+proved in one pass.
+
+- [x] `curl -sI localhost:9000/` — all six headers from the table present, and
+      `Strict-Transport-Security` correctly absent with the flag off. They are
+      on the 404 and the 405 too; the 405 also carries `Allow: GET, HEAD`.
+- [x] `curl -sH 'Accept-Encoding: br' -o /dev/null -w '%{size_download} %{content_type}\n' localhost:9000/hidden.wasm`
+      → `812775 application/wasm`. Gzip gives 1077300, no `Accept-Encoding`
+      gives the raw 3839333, and every one of them keeps `application/wasm`
+      and `Vary: Accept-Encoding`. The brotli representation carries its own
+      `-br`-suffixed `ETag`; a conditional request with an asset's tag 304s.
+- [x] `curl -sI localhost:9000/README.md` → 404. So does `/smoke.html`.
+      `/healthz` → 200.
+- [x] Load it in a browser with the console open. A CSP that forgot
+      `'wasm-unsafe-eval'` or `worker-src` fails here and nowhere else — the
+      Go tests assert the policy *string*, and only a browser can judge whether
+      it is sufficient. Checked by hand against the container.
 
 ### 4 — Registry and CI
 
@@ -384,6 +399,18 @@ discovering it after launch.
 - [ ] Build and push to GHCR on push to `main`, tagged with the commit SHA.
 - [ ] GCP project, Artifact Registry repository, Workload Identity Federation
       binding. No JSON key in a repository secret.
+- [ ] Automate the base-image digest bumps. The pins in the
+      [`Dockerfile`](Dockerfile) are deliberately frozen, which also means a
+      CVE fix in `golang:1.26-bookworm` or in the distroless base reaches the
+      image only when somebody re-pins it — and nothing announces that. A
+      `.github/dependabot.yml` with `package-ecosystem: docker` watches both
+      `FROM` lines and opens a PR when a pinned digest falls behind its tag,
+      which is the whole point: the update arrives as a reviewable diff and a
+      green build rather than as a silent change under a moving tag. Renovate
+      does the same job if it is already in use elsewhere; Dependabot is
+      GitHub-native and needs no app installed. Either way the manual path
+      stays valid — `podman pull` the tag, then
+      `podman image inspect <image> --format '{{index .RepoDigests 0}}'`.
 
 ### 5 — Deploy
 
