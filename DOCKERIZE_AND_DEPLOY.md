@@ -370,8 +370,8 @@ name the same files, or the image ships a set the server refuses to start on.
 
 ### 3 — Verify the headers before anything is public
 
-The whole justification for this architecture. Prove it locally rather than
-discovering it after launch.
+Done. The whole justification for this architecture, proved locally rather than
+discovered after launch.
 
 Run against the container on port 9000, so the port paths and the headers were
 proved in one pass.
@@ -386,8 +386,10 @@ proved in one pass.
       `-br`-suffixed `ETag`; a conditional request with an asset's tag 304s.
 - [x] `curl -sI localhost:9000/README.md` → 404. So does `/smoke.html`.
       `/healthz` → 200.
-- [ ] Load it in a browser with the console open. A CSP that forgot
-      `'wasm-unsafe-eval'` or `worker-src` fails here and nowhere else.
+- [x] Load it in a browser with the console open. A CSP that forgot
+      `'wasm-unsafe-eval'` or `worker-src` fails here and nowhere else — the
+      Go tests assert the policy *string*, and only a browser can judge whether
+      it is sufficient. Checked by hand against the container.
 
 ### 4 — Registry and CI
 
