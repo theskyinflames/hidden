@@ -1,0 +1,36 @@
+# Both FROM lines in the Dockerfile are pinned by digest, which is the point --
+# and also the risk: a pin cannot move, so a CVE fix in the Go builder or in
+# the distroless base reaches the image only when somebody re-pins it, and
+# nothing announces that a pin has fallen behind its tag. This is what
+# announces it, as a reviewable PR that has to pass the same gates.
+version: 2
+
+updates:
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+
+  # The actions in ci.yml are pinned to commit SHAs for the same reason a base
+  # image is pinned to a digest: a tag is a mutable pointer into somebody
+  # else's repository.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+
+  # Three direct dependencies, one of which is golang.org/x/crypto. A security
+  # release there is not something to notice by accident.
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
