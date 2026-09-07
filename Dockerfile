@@ -9,11 +9,11 @@
 # Nothing in web/ is committed for the same reason -- a stale local copy must
 # never shadow the one just built.
 # ---------------------------------------------------------------------------
-FROM golang:1.26-bookworm AS build
+FROM golang:1.26-bookworm@sha256:9fdc884aacc3bec89b20ffc69f4bb369c78210e3e4f600387b5128b12c199f81 AS build
 
 # brotli -q 11 is far too slow to run per request, which is why general-purpose
 # static hosts do not offer it. Doing it once, here, takes a cold visit from
-# 4.12 MB to about 870 KB.
+# 3.91 MB to about 833 KB.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends brotli \
  && rm -rf /var/lib/apt/lists/*
@@ -56,7 +56,7 @@ RUN set -eu; \
 # No HEALTHCHECK: there is no shell and no curl to run one with. The server
 # exposes /healthz for the platform to probe over HTTP instead.
 # ---------------------------------------------------------------------------
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:52dcfbabb7457ea47c82f6e13af8c8a4a1d9f7b0145142b3ecab20f2b888411d
 
 LABEL org.opencontainers.image.title="hidden-web"
 LABEL org.opencontainers.image.description="Browser app for hidden: hides an encrypted secret in the pixels of a photo, entirely client-side."
