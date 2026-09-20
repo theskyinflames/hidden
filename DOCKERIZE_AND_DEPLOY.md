@@ -171,7 +171,8 @@ server does and then writes it to a directory instead of to a response:
 ```
 make dist                    →  dist/
     ├ the 8 allowlisted assets, identity-encoded
-    └ _headers                   the response-header rules, generated
+    ├ _headers                   the response-header rules, generated
+    └ 404.html                   or the host serves index.html for everything
 ```
 
 Three properties are worth stating, because each is a failure this avoids:
@@ -192,11 +193,22 @@ Three properties are worth stating, because each is a failure this avoids:
   requests. This is the one capability the static path gives up; see
   *Precompressed assets* above for what it costs.
 
-Two differences from the served configuration, both deliberate:
+- **A `404.html` is mandatory, not decoration.** With no such file Cloudflare
+  Pages treats the site as a single-page app and answers *every* unmatched
+  path with `index.html` and a **200** — `/README.md`, `/_headers` and any typo
+  all return the app, and nothing 404s. Nothing is disclosed (the bytes are
+  `index.html`, not the requested file), but the "serve the allowlist, 404
+  everything else" property under *Also on the server* is simply untrue without
+  it. The server needs no equivalent: `http.NotFound` is already its default.
+  Found by curling the first preview deployment, which is the only place it
+  shows — `wrangler pages dev` and the Go tests both pass without it.
+
+Differences from the served configuration, all deliberate:
 `Strict-Transport-Security` is unconditional in `_headers` (the `-hsts` flag
 exists so a developer's browser is not pinned to HTTPS for `localhost`, and a
-static host is TLS-only), and `/healthz` has no equivalent (there is no
-instance to probe).
+static host is TLS-only); `/healthz` has no equivalent (there is no instance to
+probe); and the 404 page is English-only, where the app is localised through
+`i18n.js`.
 
 ## The image
 
@@ -551,6 +563,9 @@ step has to depend on the gates.
 - [ ] Confirm the host is compressing `hidden.wasm` on the fly
       (`Content-Encoding: br`). This is the path's one known weakness; if it
       is serving 4 MB raw, the container becomes the better answer again.
+- [ ] Confirm a missing path actually 404s — `/README.md`, `/_headers` and a
+      typo. A 200 carrying `index.html` means `404.html` did not reach the
+      host, which is the default behaviour, not an error it reports.
 - [ ] Round-trip a CLI-produced PNG through the deployed site. It is the
       cross-front-end guarantee [README.md](README.md) makes.
 

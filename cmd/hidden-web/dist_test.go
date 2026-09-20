@@ -68,7 +68,52 @@ func TestWriteDistShipsTheAllowlistAndNothingElse(t *testing.T) {
 		got = append(got, e.Name())
 	}
 
-	require.ElementsMatch(t, append(slices.Clone(assetNames), distHeadersName), got)
+	want := append(slices.Clone(assetNames), distHeadersName, distNotFoundName)
+	require.ElementsMatch(t, want, got)
+}
+
+func TestWriteDistShipsANotFoundPage(t *testing.T) {
+	t.Parallel()
+
+	// Without this file Cloudflare Pages falls back to single-page-app
+	// behaviour and answers every unmatched path with index.html and a 200 —
+	// so /README.md, /_headers and any typo return the app and nothing 404s.
+	// The server 404s natively, so this divergence exists only on the static
+	// path and only a deployed site reveals it.
+	_, out := newTestDist(t, nil)
+
+	body, err := os.ReadFile(filepath.Join(out, distNotFoundName))
+	require.NoError(t, err)
+	require.Equal(t, notFoundPage, string(body))
+}
+
+func TestNotFoundPageSurvivesTheContentSecurityPolicy(t *testing.T) {
+	t.Parallel()
+
+	// style-src 'self' blocks an inline <style> and script-src blocks an inline
+	// <script>, so a 404 page written with either renders unstyled or not at
+	// all — a worse failure than the one it was added to fix, and invisible
+	// until someone hits a missing path on the deployed site.
+	require.NotContains(t, notFoundPage, "<style")
+	require.NotContains(t, notFoundPage, "<script")
+	require.NotContains(t, notFoundPage, "style=")
+
+	// Whatever it does reference has to be a real asset, or the page 404s from
+	// inside the 404.
+	require.Contains(t, assetNames, "styles.css")
+	require.Contains(t, notFoundPage, `href="/styles.css"`)
+}
+
+func TestNotFoundPageIsNotAnAsset(t *testing.T) {
+	t.Parallel()
+
+	// The server answers with http.NotFound, so requiring 404.html in web/
+	// would add a third file there that is not an asset — the hazard the
+	// allowlist exists to contain.
+	require.NotContains(t, assetNames, distNotFoundName)
+
+	rec := get(t, newTestSite(t, false, nil), "/"+distNotFoundName, nil)
+	require.Equal(t, http.StatusNotFound, rec.Code)
 }
 
 func TestWriteDistOmitsPrecompressedSiblings(t *testing.T) {
