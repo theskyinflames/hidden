@@ -585,9 +585,11 @@ proved in one pass.
       generated `_headers` file, with tests asserting that the file matches
       what the server actually sends and that nothing outside the allowlist is
       published.
-- [ ] Serve `dist/` through a static host's local emulator (`wrangler pages
-      dev`) and re-run the step 3 header checks against it. `_headers` is
-      applied by the host, so only the host can prove it parsed the file.
+- [x] Prove the host parsed `_headers`. Planned as `wrangler pages dev`
+      locally; overtaken by the real deployment, which answers the same
+      question more strongly — the emulator can only show that *an*
+      implementation parsed the file, and step 6 shows the production edge
+      did.
 
 ### 5 — Registry and CI
 
@@ -643,19 +645,64 @@ step has to depend on the gates.
 
 ### 6 — Deploy
 
-- [ ] Create the Cloudflare Pages project and deploy `dist/`.
+Live at **https://hidden-7g0.pages.dev/**. Every check below was run against
+that URL on 2026-09-20, after the deploy job went green.
+
+- [x] Create the Cloudflare Pages project and deploy `dist/`. The project is
+      named `hidden`; the `-7g0` in the hostname is a suffix Cloudflare added
+      because `hidden.pages.dev` was taken, and mistaking one for the other is
+      what the *two repository secrets* section above now warns about.
 - [ ] Custom domain and TLS certificate, if one was decided on.
-- [ ] Re-run the step 3 header checks against the live URL — a host in front
-      can add, strip or rewrite headers, and a `_headers` file it failed to
-      parse fails silently.
-- [ ] Confirm the host is compressing `hidden.wasm` on the fly
-      (`Content-Encoding: br`). This is the path's one known weakness; if it
-      is serving 4 MB raw, the container becomes the better answer again.
-- [ ] Confirm a missing path actually 404s — `/README.md`, `/_headers` and a
-      typo. A 200 carrying `index.html` means `404.html` did not reach the
-      host, which is the default behaviour, not an error it reports.
-- [ ] Round-trip a CLI-produced PNG through the deployed site. It is the
-      cross-front-end guarantee [README.md](README.md) makes.
+- [x] Re-run the step 3 header checks against the live URL. All six headers
+      arrive intact on `/`, and on a 404 as well — so the `_headers` file
+      parsed and the CDN in front neither stripped nor rewrote anything.
+      `Strict-Transport-Security` is present here and correctly absent
+      locally: the flag is off in development and the host terminates TLS in
+      production, which is the split *Details that will bite* predicted.
+- [x] Confirm the host compresses `hidden.wasm`. It does, with brotli — but at
+      its own quality, not q11:
+
+      | | Bytes | vs. brotli-11 |
+      |---|---:|---:|
+      | Cloudflare, `Accept-Encoding: br` | 1,067,280 | +254,505 |
+      | Cloudflare, `gzip` | 1,100,916 | |
+      | Cloudflare, no negotiation | 3,930,931 | |
+      | The image, brotli q11 | 812,775 | — |
+
+      So the cold-visit cost is ~254 KB above what the container serves, on an
+      asset that revalidates thereafter. That is the weakness this path was
+      known to have, at roughly the size it was predicted to be (~200 KB), and
+      it is not the 4 MB raw that would have made the container the better
+      answer. The static deploy stands.
+
+      One difference from the table under *Precompressed assets*: the
+      uncompressed module is 3,930,931 bytes here against 3,839,333 there,
+      because `make dist` builds without the `-trimpath -ldflags="-s -w"` the
+      Dockerfile passes. Worth closing, since it is ~90 KB of debug data
+      shipped to every visitor who cannot take brotli.
+
+      `Vary: Accept-Encoding` is **not** sent. The server sets it and the
+      edge drops it, compressing per request and keying its own cache by
+      encoding instead. Correct for this CDN, and a trap for anyone putting a
+      second cache in front of it.
+- [x] Confirm a missing path actually 404s. `/README.md`, `/_headers`,
+      `/smoke.html` and a typo all return 404 with a 521-byte body — the
+      `404.html` from #49, not `index.html`'s 9,130 bytes. `/healthz` 404s
+      too: it was a server endpoint and the static deploy has no server, which
+      is expected rather than a regression. `/index.html` 308-redirects to
+      `/`, the host normalising its own canonical path.
+- [x] Round-trip a CLI-produced PNG through the deployed artifacts. `hidden
+      hide` wrote a stego PNG locally; `hidden.wasm` and `wasm_exec.js`
+      downloaded from the live site revealed it under Node, recovering the
+      plaintext byte-for-byte (including a non-ASCII character), and rejecting
+      a one-character-short passphrase as `WRONG_SEED`. Argon2id derivation
+      took 1,221 ms — the ~7× WASM penalty from
+      [spike/wasm/README.md](spike/wasm/README.md), on desktop.
+
+      **The browser UI itself is still unexercised.** This proves the deployed
+      module and loader, not the deployed *page*: no worker boot, no CSP
+      evaluation, no file-picker path. Loading the site by hand is still the
+      only way to judge those, and it remains the first item of step 7.
 
 ### 7 — Before sharing the link
 
