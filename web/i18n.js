@@ -48,6 +48,8 @@ const LOCALES = {
     "hide.argon.mem": "Memory (MiB)",
     "hide.argon.time": "Passes",
     "hide.argon.threads": "Threads",
+    "hide.risk":
+      "Provided as-is, with no warranty — you use it at your own risk. Keep another copy of anything you can't afford to lose.",
     "hide.run": "Hide secret",
     "action.clear": "Clear",
     "hide.busy": "Hiding…",
@@ -84,6 +86,11 @@ const LOCALES = {
       "<strong>PNG output only.</strong> Don't rename it to <code>.jpg</code>; lossy compression would destroy the hidden bits.",
     "caveats.scope":
       "<strong>Scope.</strong> This hides <em>where</em> the secret is and keeps it unreadable without the passphrase; it does not promise to hide that <em>something</em> is embedded from advanced steganalysis.",
+    "caveats.unaudited":
+      "<strong>Unaudited.</strong> No independent party has reviewed this code or its cryptography.",
+    "caveats.warranty":
+      "<strong>No warranty.</strong> <code>hidden</code> is free to use and provided as-is, with no guarantee that it works, is secure, or is fit for any purpose. You use it entirely at your own risk, and the author accepts no liability for any loss arising from its use — including lost or unrecoverable secrets, inaccessible funds, or damaged files. Never let this be the only copy of something you can't afford to lose.",
+    "caveats.copyright": "© 2026 Jaume Arús. All rights reserved.",
 
     "err.capacity":
       "That carrier is too small for this secret. Use a larger image, or reduce the downscale size.",
@@ -138,6 +145,8 @@ const LOCALES = {
     "hide.argon.mem": "Memòria (MiB)",
     "hide.argon.time": "Passades",
     "hide.argon.threads": "Fils",
+    "hide.risk":
+      "Es proporciona tal com és, sense cap garantia — l'utilitzes sota la teva responsabilitat. Guarda una altra còpia de tot allò que no et pots permetre perdre.",
     "hide.run": "Amaga el secret",
     "action.clear": "Neteja",
     "hide.busy": "S'està amagant…",
@@ -175,6 +184,11 @@ const LOCALES = {
       "<strong>Sortida només en PNG.</strong> No el reanomeneu a <code>.jpg</code>; la compressió amb pèrdua destruiria els bits amagats.",
     "caveats.scope":
       "<strong>Abast.</strong> Això amaga <em>on</em> és el secret i el manté illegible sense la contrasenya; no promet amagar que <em>hi ha</em> alguna cosa incrustada davant d'una esteganàlisi avançada.",
+    "caveats.unaudited":
+      "<strong>Sense auditar.</strong> Cap tercer independent no ha revisat aquest codi ni la seva criptografia.",
+    "caveats.warranty":
+      "<strong>Sense garantia.</strong> <code>hidden</code> és d'ús gratuït i es proporciona tal com és, sense cap garantia que funcioni, que sigui segur o que serveixi per a cap propòsit concret. L'utilitzes sota la teva responsabilitat, i l'autor no accepta cap responsabilitat per cap pèrdua derivada del seu ús — inclosos secrets perduts o irrecuperables, fons inaccessibles o fitxers malmesos. No deixis que això sigui l'única còpia d'alguna cosa que no et pots permetre perdre.",
+    "caveats.copyright": "© 2026 Jaume Arús. Tots els drets reservats.",
 
     "err.capacity":
       "Aquesta portadora és massa petita per a aquest secret. Feu servir una imatge més gran o reduïu la mida de reducció.",
@@ -228,6 +242,8 @@ const LOCALES = {
     "hide.argon.mem": "Memoria (MiB)",
     "hide.argon.time": "Pasadas",
     "hide.argon.threads": "Hilos",
+    "hide.risk":
+      "Se proporciona tal cual, sin ninguna garantía — lo usas bajo tu propia responsabilidad. Guarda otra copia de todo lo que no puedas permitirte perder.",
     "hide.run": "Ocultar el secreto",
     "action.clear": "Limpiar",
     "hide.busy": "Ocultando…",
@@ -264,6 +280,11 @@ const LOCALES = {
       "<strong>Salida solo en PNG.</strong> No lo renombres a <code>.jpg</code>; la compresión con pérdida destruiría los bits ocultos.",
     "caveats.scope":
       "<strong>Alcance.</strong> Esto oculta <em>dónde</em> está el secreto y lo mantiene ilegible sin la contraseña; no promete ocultar que <em>hay</em> algo incrustado ante un esteganálisis avanzado.",
+    "caveats.unaudited":
+      "<strong>Sin auditar.</strong> Ningún tercero independiente ha revisado este código ni su criptografía.",
+    "caveats.warranty":
+      "<strong>Sin garantía.</strong> <code>hidden</code> es de uso gratuito y se proporciona tal cual, sin ninguna garantía de que funcione, de que sea seguro o de que sirva para ningún propósito concreto. Lo usas bajo tu propia responsabilidad, y el autor no acepta ninguna responsabilidad por ninguna pérdida derivada de su uso — incluidos secretos perdidos o irrecuperables, fondos inaccesibles o archivos dañados. Nunca dejes que esta sea la única copia de algo que no puedas permitirte perder.",
+    "caveats.copyright": "© 2026 Jaume Arús. Todos los derechos reservados.",
 
     "err.capacity":
       "Esa portadora es demasiado pequeña para este secreto. Usa una imagen más grande o reduce el tamaño de reducción.",
