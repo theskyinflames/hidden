@@ -56,7 +56,7 @@ RUN set -eu; \
 # No HEALTHCHECK: there is no shell and no curl to run one with. The server
 # exposes /healthz for the platform to probe over HTTP instead.
 # ---------------------------------------------------------------------------
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:52dcfbabb7457ea47c82f6e13af8c8a4a1d9f7b0145142b3ecab20f2b888411d
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 
 LABEL org.opencontainers.image.title="hidden-web"
 LABEL org.opencontainers.image.description="Browser app for hidden: hides an encrypted secret in the pixels of a photo, entirely client-side."
