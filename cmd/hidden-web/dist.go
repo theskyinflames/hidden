@@ -16,6 +16,46 @@ import (
 // deploy time and never serves it.
 const distHeadersName = "_headers"
 
+// distNotFoundName is the page a static host serves for a path that matches no
+// file. Without it Cloudflare Pages treats the site as a single-page app and
+// answers *every* unmatched path with index.html and a 200 — so /README.md,
+// /_headers and a typo all return the app, and nothing 404s. The server has no
+// equivalent because http.NotFound is already the default there.
+//
+// It is not in assetNames: the server never serves it, and requiring it in
+// web/ would add a third file there that is not an asset.
+const distNotFoundName = "404.html"
+
+// notFoundPage is the body of that page.
+//
+// No inline <style> or <script>: the Content-Security-Policy above allows
+// neither, and a 404 page that the policy blocks is a worse failure than the
+// one it replaces. It links the real stylesheet, so it inherits the site's
+// colours and dark mode for free.
+//
+// English only. The app is localised through i18n.js, which app.js wires up —
+// machinery worth more than a page whose whole job is to say "not here".
+const notFoundPage = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>hidden — not found</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <h1>hidden</h1>
+      <p class="tagline">There is nothing at this address.</p>
+    </header>
+    <main>
+      <p><a href="/">Go to the app</a></p>
+    </main>
+  </body>
+</html>
+`
+
 // distFileMode is world-readable on purpose. Everything -dist writes is about
 // to be published; the assets are the same bytes any visitor can fetch.
 const (
@@ -46,6 +86,7 @@ func runDist(srcDir, outDir string, logger *slog.Logger) int {
 		"dist", outDir,
 		"assets", len(s.assets),
 		"headers", distHeadersName,
+		"not_found", distNotFoundName,
 	)
 	return 0
 }
@@ -77,9 +118,17 @@ func writeDist(s *site, outDir string) error {
 		}
 	}
 
-	path := filepath.Join(outDir, distHeadersName)
-	if err := os.WriteFile(path, []byte(s.headersFile()), distFileMode); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
+	// Both of these are host-contract files rather than assets: the host reads
+	// _headers and never serves it, and serves 404.html only for a path that
+	// matches nothing.
+	for name, body := range map[string]string{
+		distHeadersName:  s.headersFile(),
+		distNotFoundName: notFoundPage,
+	} {
+		path := filepath.Join(outDir, name)
+		if err := os.WriteFile(path, []byte(body), distFileMode); err != nil {
+			return fmt.Errorf("write %s: %w", path, err)
+		}
 	}
 
 	return nil
