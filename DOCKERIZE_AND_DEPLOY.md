@@ -1,47 +1,63 @@
 # Dockerize & Deploy Plan
 
 How the browser app gets from a clean checkout to a public URL: a small Go
-static server, a two-stage image with no shell and no toolchain, and a
-scale-to-zero container runtime.
+static server, a two-stage image with no shell and no toolchain, and — for the
+deploy itself — a static host fed by `make dist`.
 
 The site is static and has no backend — a CDN would serve it. The reason to
 write a server anyway is **response headers**. A `<meta>` CSP silently ignores
 `frame-ancestors`, so a page with a passphrase field hosted on GitHub Pages has
 no clickjacking defence, and no free static tier will serve brotli-11
-precompressed bytes. Owning the server buys both, plus a deployment that is
-reproducible from one command. The cost is an image to rebuild when a CVE
-lands, a runtime to pay for, and a cold start.
+precompressed bytes.
+
+Both halves of that turned out to be worth revisiting. GitHub Pages cannot send
+headers at all, but **Cloudflare Pages and Netlify can**, through a `_headers`
+file — so the clickjacking argument selects against one host, not against every
+static host. What the container still wins is brotli-11: about 200 KB on a cold
+visit, once, on an asset that revalidates thereafter.
+
+That is not worth an uncapped billing relationship on a hobby project, so **the
+deploy is static and the container stays**. `make dist` assembles the site;
+`make image` still builds the image, `make serve` still runs the server
+locally, and the header policy has exactly one definition feeding both.
 
 ## Architecture
 
 ```
 repo @ main                            no build outputs committed;
     │                                  web/hidden.wasm stays gitignored
-    │  docker build
-    ▼
-build stage · golang:1.26-bookworm
-    ├ GOOS=js GOARCH=wasm       →  web/hidden.wasm        4.05 MB
-    ├ cp $GOROOT/lib/wasm/…     →  web/wasm_exec.js       toolchain-matched
-    ├ CGO_ENABLED=0             →  /out/hidden-web        the server
-    └ brotli -q 11 / gzip -9    →  *.br  *.gz             870 KB total
-    │  COPY — the binary and 8 allowlisted assets, nothing else
-    ▼
-runtime image · gcr.io/distroless/static-debian12:nonroot
-    no shell · no package manager · no Go toolchain · uid 65532 · read-only
-    │  push — GHCR (public) + Artifact Registry (what Cloud Run pulls)
-    ▼
-Cloud Run · managed TLS · scales to zero · injects $PORT
-    │  HTTPS — 8 files, 870 KB brotli
-    ▼
+    ├───────────────────────────┬───────────────────────────────────
+    │  make dist                │  docker build
+    ▼                           ▼
+make wasm                   build stage · golang:1.26-bookworm
+  GOOS=js GOARCH=wasm           ├ GOOS=js GOARCH=wasm  → web/hidden.wasm
+  cp $GOROOT/lib/wasm/…         ├ cp $GOROOT/lib/wasm/… → wasm_exec.js
+    │                           ├ CGO_ENABLED=0        → /out/hidden-web
+    ▼                           └ brotli -q 11/gzip -9 → *.br *.gz
+hidden-web -dist                │  COPY — binary + 8 allowlisted assets
+  8 allowlisted assets          ▼
+  _headers  ← generated     runtime image · distroless/static:nonroot
+    │         from the same     no shell · no toolchain · uid 65532
+    │         setSecurityHeaders                        · read-only
+    ▼                           │  push — GHCR (public artifact)
+static host · Cloudflare Pages  ▼
+  managed TLS · cannot bill   a container runtime, if ever needed
+    │  HTTPS — 8 files + _headers   (Cloud Run, Railway, Render …)
+    │  ~1 MB, host-compressed   │  HTTPS — 8 files, 870 KB brotli-11
+    ▼                           ▼
 ──────────────────────── trust boundary ────────────────────────
 browser tab
     Argon2id · HKDF · XChaCha20-Poly1305 execute here
     the passphrase, the secret and the image never leave the page
 ```
 
-Everything security-critical happens below the boundary. The container is a
-byte pipe: it can serve a bad `hidden.wasm`, but it cannot read a passphrase,
-because it never receives one.
+Everything security-critical happens below the boundary, and this is why the
+choice of host is a cost decision rather than a security one. Whatever serves
+the bytes is a byte pipe: it can serve a bad `hidden.wasm`, but it cannot read
+a passphrase, because it never receives one. The one thing either path can do
+is serve a modified module — which is what makes publishing the module's build
+hash worth more than it was before, on a host whose build step nobody outside
+the project can inspect.
 
 **`cmd/hidden-web` must not import `internal/lib` or `internal/app`.** It is a
 file server on the standard library alone. That keeps the small-dependency
@@ -59,9 +75,11 @@ before.
 | Server | `cmd/hidden-web`, standard library only |
 | Assets | served from a directory copied into the image, not embedded |
 | Base image | `gcr.io/distroless/static-debian12:nonroot` |
-| Runtime | Cloud Run (scale to zero) |
+| Deploy target | A static host (Cloudflare Pages), fed by `make dist` |
+| Deploy artifact | 8 allowlisted assets + a generated `_headers` file |
+| Container | Kept for local development, portability and as a build artifact |
 | Port | `-port` flag › `$PORT` env › `8080` |
-| Registry | GHCR for the public image, Artifact Registry for the deploy |
+| Registry | GHCR for the public image; Artifact Registry only if the container is ever deployed |
 | CI auth | Workload Identity Federation, no long-lived key |
 
 ## The server
@@ -145,6 +163,41 @@ WASM after a deploy.
   slowloris target.
 - Graceful shutdown on `SIGTERM` — Cloud Run sends it before killing the instance.
 
+## The static path
+
+`make dist` runs `cmd/hidden-web -dist`, which loads the site exactly as the
+server does and then writes it to a directory instead of to a response:
+
+```
+make dist                    →  dist/
+    ├ the 8 allowlisted assets, identity-encoded
+    └ _headers                   the response-header rules, generated
+```
+
+Three properties are worth stating, because each is a failure this avoids:
+
+- **The allowlist is not copied.** `-dist` writes `assetNames` from
+  [`site.go`](cmd/hidden-web/site.go), the same list `newSite` refuses to start
+  without and the same list the `Dockerfile` copies. `web/README.md` and
+  `web/smoke.html` cannot reach a host that would serve them, and a missing
+  build output fails the build rather than publishing a site that half works.
+- **`_headers` is generated, not written.** `headersFile` calls
+  `setSecurityHeaders` — the function that serves the headers — so a header
+  added to the server appears in the next build's output. A hand-maintained
+  copy would drift silently, and only a deployed site would say so.
+  `TestDistHeadersMatchWhatTheServerSends` compares the file against a real
+  served response and fails if they disagree.
+- **Nothing is precompressed.** A static host compresses on the fly and never
+  looks for `.br`/`.gz` siblings, so shipping them would publish bytes nobody
+  requests. This is the one capability the static path gives up; see
+  *Precompressed assets* above for what it costs.
+
+Two differences from the served configuration, both deliberate:
+`Strict-Transport-Security` is unconditional in `_headers` (the `-hsts` flag
+exists so a developer's browser is not pinned to HTTPS for `localhost`, and a
+static host is TLS-only), and `/healthz` has no equivalent (there is no
+instance to probe).
+
 ## The image
 
 See [`Dockerfile`](Dockerfile) — this section explains the choices rather than
@@ -190,32 +243,64 @@ Day to day you do not need a container at all:
 ```sh
 make serve            # builds the WASM module, then serves web/ on :8000
 make serve PORT=9000  # or on any other port
+make dist             # assembles the deployable static site in dist/
+make dist DIST=out    # or into any other directory
 ```
 
-That serves the real site with the real headers. For the image itself, install
-`podman` — rootless by default, no daemon, and `podman build` / `podman run`
-are drop-in for the Docker commands.
+`make serve` serves the real site with the real headers; `make dist` writes
+what a static host would publish. The two agree by construction, and
+`hidden-web -dir dist` serves the assembled output as a check that it is
+complete.
+
+For the image itself, install `podman` — rootless by default, no daemon, and
+`podman build` / `podman run` are drop-in for the Docker commands.
 
 ## Where to run it
 
-| Runtime | Idle cost | Trade-off |
-|---|---|---|
-| **Cloud Run** (recommended) | Scales to zero | Managed TLS and custom domains, one-command image deploys, generous always-free tier. Pulls only from Artifact Registry, so the image needs pushing there even if GHCR is the public copy. |
-| Fly.io | Scales to zero | Anycast and easy multi-region; closest thing to a tie. Pick it to avoid creating a GCP project, or to get an EU-local machine. |
-| Azure Container Apps | Scales to zero | Equivalent capability. Choose on existing account, not merit. |
-| AWS App Runner | Always billed | No scale-to-zero: a monthly floor for a site that may serve nothing for days. Wrong shape. |
+The deciding question for a hobby project is not price per gigabyte. It is
+whether the platform can **stop** rather than bill when something unexpected
+happens, because the downside is not symmetrical: a site that 429s during a
+traffic spike costs nothing and recovers by itself, while a site that stays up
+can cost a month's rent. For a business the trade runs the other way.
+
+| Target | Shape | Free? | Can it hard-stop? |
+|---|---|---|---|
+| **Cloudflare Pages** (chosen) | Static | Yes, unmetered assets | **Yes** — free plan has no payment method; quota exhaustion 429s |
+| Netlify | Static | Yes, 100 GB/mo | Yes, free plan suspends |
+| Cloud Run | Container | Generous always-free tier | **No** — budget alerts only, no spending cap |
+| Railway | Container | ~$5/mo | Yes — a configurable usage limit that stops services |
+| Render | Container | Yes | Yes, but ~50 s cold start after 15 min idle |
+| Fly.io | Container | No free tier | No |
+| Azure Container Apps | Container | Free grant | Only while on credit ("spending limit") |
+| AWS App Runner | Container | No | No, and no scale-to-zero |
+
+GitHub Pages is excluded on capability, not cost: it cannot send response
+headers, so `frame-ancestors` and the rest of the policy simply do not exist
+there.
+
+Cloud Run remains the right answer *if the container is what is being
+deployed* — generous free tier, scale to zero, managed TLS. It is not chosen
+here because GCP has no hard spending cap. The mitigations (budget alerts, a
+Pub/Sub-triggered function that disables billing) are reactive and lag behind
+usage, and that is a poor trade for a site whose entire server-side job is
+handing over 870 KB of static bytes. If the container is ever deployed, Cloud
+Run behind Cloudflare — so the CDN absorbs a spike before it reaches billable
+origin requests — is the configuration to use.
 
 ### Cost shape
 
-Compute rounds to nothing — the container is idle between requests and scaled
-to zero when nobody visits. Egress is the only line that grows with traffic,
-and it is arithmetic from the measured payload: **0.87 GB per 1,000 cold
-visitors**, less for anyone whose cache revalidates to a 304. Ten thousand
-visitors a month is under nine gigabytes. Check current per-GB egress rates
-rather than trusting a figure quoted here; the order of magnitude is single
-dollars.
+On a static host, zero. Nothing is billed and nothing can be.
+
+The arithmetic mattered when the plan was a metered runtime, and it is worth
+keeping for that case: egress is the only line that grows with traffic, at
+**0.87 GB per 1,000 cold visitors** — less for anyone whose cache revalidates
+to a 304 — so ten thousand visitors a month is under nine gigabytes. Single
+dollars, if anyone were charging.
 
 ### Service settings
+
+These apply to the container path; they are what a `gcloud run deploy` would
+pass.
 
 - **Concurrency high** (80+). A file server with no per-request state — one
   instance absorbs everything this site will see.
@@ -229,24 +314,32 @@ dollars.
 
 ## The pipeline
 
-One workflow on push to `main`: test, build, push, deploy. Tag images with the
-commit SHA rather than `latest`, so a rollback is redeploying a known digest
-instead of rebuilding and hoping.
+One workflow on push to `main`: test, build, deploy. It exists —
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) — and the gates are the
+part already carrying weight.
 
-- `go test -race ./...` — including the spec-decoder conformance suite that
-  keeps [SPEC.md](SPEC.md) honest.
+- `go build`, `go vet`, `go test -race ./...` and a `go mod tidy` diff check.
+  The suite includes the spec-decoder conformance vectors that keep
+  [SPEC.md](SPEC.md) honest, the Dockerfile/allowlist drift test, and the
+  `_headers`/served-response drift test.
 - `golangci-lint` at a version pinned to the toolchain (see *Details that will
   bite*, below).
-- `docker buildx build --push` to GHCR — public, pullable, a portfolio artifact
-  in itself — and to Artifact Registry, which is what Cloud Run can pull.
-- `gcloud run deploy --image ...@sha256:<digest>` — deploy the digest just
-  built, never a moving tag.
+- **Still to add:** `make dist`, then publish `dist/` to Cloudflare Pages. The
+  same command a developer runs, so CI cannot assemble a site nobody can
+  reproduce locally, and behind the same gates as the publish job for the same
+  reason.
 
-Authenticate with **Workload Identity Federation**, not a service-account JSON
-key in a repository secret. GitHub's OIDC token is exchanged for short-lived
-GCP credentials, so there is no long-lived secret to leak and nothing to
-rotate. On a public security tool, a committed key pattern would undercut
-everything else the project argues for.
+The image build and GHCR push stay in the workflow even though nothing deploys
+from them: they prove the container still builds from a clean checkout and keep
+the `Dockerfile`'s digest pins honest, and the pushed digest is a rollback
+target if the static host ever turns out to be the wrong call. Pushing to
+Artifact Registry only matters if the container is actually deployed.
+
+If it is, authenticate with **Workload Identity Federation**, not a
+service-account JSON key in a repository secret. GitHub's OIDC token is
+exchanged for short-lived GCP credentials, so there is no long-lived secret to
+leak and nothing to rotate. On a public security tool, a committed key pattern
+would undercut everything else the project argues for.
 
 ## Explicitly deferred — not now
 
@@ -271,9 +364,12 @@ everything else the project argues for.
   correctly in an image that has no such file. Nothing to configure.
   `.webmanifest` is **not** in that table and resolves to empty — when the PWA
   work in [UI.md](UI.md) lands, register it explicitly.
-- **Pin one Go version everywhere.** `go.mod` declares `go 1.26.5`; a newer
-  local toolchain is what currently makes `golangci-lint` panic
-  (`file requires newer Go version go1.27 (application built with go1.26)`).
+- **Pin one Go version everywhere.** `go.mod` declares `go 1.26.5`. A
+  `golangci-lint` built with an *older* Go than the code panics rather than
+  reporting (`file requires newer Go version go1.27 (application built with
+  go1.26)`) — which is why `ci.yml` pins **v2.13.2**, built with go1.27, and
+  takes the Go version itself from `go.mod`. Pin the pair rather than
+  rediscover the failure.
   `make wasm` copies `wasm_exec.js` from `$(go env GOROOT)/lib/wasm/`, so the
   loader and the module must come from the same toolchain — which the
   Dockerfile guarantees by doing both in one stage. Pin the builder image by
@@ -391,7 +487,17 @@ proved in one pass.
       Go tests assert the policy *string*, and only a browser can judge whether
       it is sufficient. Checked by hand against the container.
 
-### 4 — Registry and CI
+### 4 — The static build
+
+- [x] `make dist` — `cmd/hidden-web -dist` writes the allowlisted assets and a
+      generated `_headers` file, with tests asserting that the file matches
+      what the server actually sends and that nothing outside the allowlist is
+      published.
+- [ ] Serve `dist/` through a static host's local emulator (`wrangler pages
+      dev`) and re-run the step 3 header checks against it. `_headers` is
+      applied by the host, so only the host can prove it parsed the file.
+
+### 5 — Registry and CI
 
 Everything that needs no cloud account is done, in
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and
@@ -410,12 +516,17 @@ step has to depend on the gates.
 - [x] Build and push to GHCR on push to `main`, tagged with the commit SHA and
       never `latest`, gated behind both jobs. It authenticates with the
       workflow's own `GITHUB_TOKEN` — no PAT, nothing in repository secrets —
-      and writes the pushed digest to the run summary, which is what step 5
-      deploys.
+      and writes the pushed digest to the run summary. Now that the deploy is
+      static, that digest is a published artifact and a rollback target rather
+      than the thing step 6 ships.
+- [ ] `make dist` in CI, published to Cloudflare Pages. It belongs in the same
+      workflow and behind the same gates, for the reason the publish job
+      already is: a deploy that can outrun its tests is exactly the failure the
+      gate exists to prevent.
 - [ ] GCP project, Artifact Registry repository, Workload Identity Federation
-      binding. No JSON key in a repository secret. **The one part that needs an
-      account**; the workflow that consumes them is a second push step and a
-      deploy step on top of what is already there.
+      binding — **only if the container becomes the deploy artifact after
+      all**. Cloud Run pulls from Artifact Registry and not from GHCR, so this
+      is the work that path still needs and the static deploy does not.
 - [x] Automate the base-image digest bumps. The pins in the
       [`Dockerfile`](Dockerfile) are deliberately frozen, which also means a
       CVE fix in `golang:1.26-bookworm` or in the distroless base reaches the
@@ -430,17 +541,20 @@ step has to depend on the gates.
       `podman pull` the tag, then
       `podman image inspect <image> --format '{{index .RepoDigests 0}}'`.
 
-### 5 — Deploy
+### 6 — Deploy
 
-- [ ] `gcloud run deploy` with the service settings above; confirm `$PORT`
-      injection works with no flag passed.
+- [ ] Create the Cloudflare Pages project and deploy `dist/`.
 - [ ] Custom domain and TLS certificate, if one was decided on.
-- [ ] Re-run the step 3 header checks against the live URL — a proxy in front
-      can add, strip or rewrite headers.
+- [ ] Re-run the step 3 header checks against the live URL — a host in front
+      can add, strip or rewrite headers, and a `_headers` file it failed to
+      parse fails silently.
+- [ ] Confirm the host is compressing `hidden.wasm` on the fly
+      (`Content-Encoding: br`). This is the path's one known weakness; if it
+      is serving 4 MB raw, the container becomes the better answer again.
 - [ ] Round-trip a CLI-produced PNG through the deployed site. It is the
       cross-front-end guarantee [README.md](README.md) makes.
 
-### 6 — Before sharing the link
+### 7 — Before sharing the link
 
 Not blocked by the container, but blocked by nothing else either.
 

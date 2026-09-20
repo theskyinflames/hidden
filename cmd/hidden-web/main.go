@@ -5,8 +5,13 @@
 // cryptography runs in the visitor's browser, so this program never sees a
 // passphrase, a secret or a key, and compromising it cannot weaken the
 // cryptography. It exists to control response headers — a <meta> Content
-// Security Policy cannot deliver frame-ancestors, and no free static host
-// serves brotli-11 precompressed bytes.
+// Security Policy cannot deliver frame-ancestors — and to serve brotli-11
+// precompressed bytes, which no free static host will.
+//
+// With -dist it does not serve at all: it writes the published assets and a
+// _headers file for a static host to deploy. That path gives up precompression
+// and keeps the header policy, and it is what makes the same header set
+// deployable either way.
 package main
 
 import (
@@ -45,16 +50,22 @@ func run(args []string) int {
 		port = fs.Int("port", 0, "TCP port to listen on; overrides $PORT (default 8080)")
 		dir  = fs.String("dir", "web", "directory holding the published assets")
 		hsts = fs.Bool("hsts", false, "send Strict-Transport-Security; only set this when served over TLS")
+		dist = fs.String("dist", "", "assemble the deployable static site in this directory and exit, instead of serving")
 	)
 	fs.Usage = func() {
 		_, _ = fmt.Fprintln(fs.Output(), `hidden-web serves the browser app as static files.
 
 Usage:
   hidden-web [-port N] [-dir path] [-hsts]
+  hidden-web [-dir path] -dist path
 
 The port is taken from -port, then $PORT, then 8080. Do not set -hsts when
 serving plain HTTP: a browser that receives the header will refuse to talk
-HTTP to that host afterwards.`)
+HTTP to that host afterwards.
+
+With -dist the program serves nothing: it writes the published assets and a
+_headers file to that directory for a static host to deploy, then exits. HSTS
+is always on in that output, and -port is ignored.`)
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -65,6 +76,13 @@ HTTP to that host afterwards.`)
 	}
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+
+	// The static-host path. It shares the allowlist, the asset loader and the
+	// header policy with the server below, and diverges only in writing them
+	// to disk rather than to a response.
+	if *dist != "" {
+		return runDist(*dir, *dist, logger)
+	}
 
 	listenPort, source, err := resolvePort(*port, os.Getenv("PORT"))
 	if err != nil {

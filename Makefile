@@ -23,6 +23,25 @@ PORT ?= 8000
 serve: wasm
 	go run ./cmd/hidden-web -dir web -port $(PORT)
 
+# Assemble the deployable static site in dist/ (see DOCKERIZE_AND_DEPLOY.md):
+# the allowlisted assets plus a _headers file generated from the same
+# setSecurityHeaders the container sends, so the two deployment paths cannot
+# disagree about the Content-Security-Policy.
+#
+# Nothing is precompressed here -- a static host compresses on the fly and
+# ignores .br/.gz siblings, which is the one thing this path gives up against
+# the image below. The directory is removed first so an asset dropped from the
+# allowlist cannot survive in a previous build's output.
+#
+# .PHONY because this is the one target that shares a name with the directory
+# it creates: without it, make would consider `dist` up to date as soon as
+# dist/ exists.
+DIST ?= dist
+.PHONY: dist
+dist: wasm
+	rm -rf $(DIST)
+	go run ./cmd/hidden-web -dir web -dist $(DIST)
+
 # Container image (see DOCKERIZE_AND_DEPLOY.md). The build stage produces the
 # WASM module, the server and the precompressed assets, so `image` works from a
 # clean checkout with nothing built first. Override the tool with

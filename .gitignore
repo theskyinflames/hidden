@@ -7,3 +7,6 @@
 /web/hidden.wasm
 /web/wasm_exec.js
 /web/smoke.html
+
+# Static-site build output (regenerate with `make dist`).
+/dist/
