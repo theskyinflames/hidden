@@ -123,8 +123,12 @@ dependency** — the build stage runs the `brotli` CLI and the server picks a
 file.
 
 Measured from the built image, so these are the bytes the site actually
-serves. The module is smaller than a `make wasm` build because the image
-compiles it with `-trimpath -ldflags="-s -w"`.
+serves. `make wasm` once produced a larger module than this, because only the
+Dockerfile passed `-trimpath -ldflags="-s -w"`; both paths now share
+`RELEASE_FLAGS` from the [`Makefile`](Makefile), so a `make dist` module and an
+image module differ only by the Go toolchain that built them — the Dockerfile
+pins golang:1.26, and a newer local toolchain will not match these to the
+byte.
 
 | Asset | Raw | Brotli q11 |
 |---|---:|---:|
@@ -675,11 +679,14 @@ that URL on 2026-09-20, after the deploy job went green.
       it is not the 4 MB raw that would have made the container the better
       answer. The static deploy stands.
 
-      One difference from the table under *Precompressed assets*: the
-      uncompressed module is 3,930,931 bytes here against 3,839,333 there,
-      because `make dist` builds without the `-trimpath -ldflags="-s -w"` the
-      Dockerfile passes. Worth closing, since it is ~90 KB of debug data
-      shipped to every visitor who cannot take brotli.
+      One difference from the table under *Precompressed assets* — the
+      uncompressed module measured 3,930,931 bytes here against 3,839,333
+      there — was a real defect, and is **fixed**: `make dist` built without
+      the `-trimpath -ldflags="-s -w"` the Dockerfile passes, so the static
+      path shipped debug data the image did not. Both now build with
+      `RELEASE_FLAGS` from the [`Makefile`](Makefile); the numbers above are
+      from the deployment that preceded the fix, and the next deploy serves a
+      module ~81 KB smaller.
 
       `Vary: Accept-Encoding` is **not** sent. The server sets it and the
       edge drops it, compressing per request and keying its own cache by
