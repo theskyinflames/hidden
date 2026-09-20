@@ -29,6 +29,11 @@ RUN GOOS=js GOARCH=wasm go build -trimpath -buildvcs=false -ldflags="-s -w" \
       -o web/hidden.wasm ./cmd/hidden-wasm \
  && cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
 
+# The Spec tab's content, rendered from SPEC.md. Generated here for the same
+# reason wasm_exec.js is: web/ holds no build outputs, so the image cannot pick
+# up a stale local copy.
+RUN go run ./cmd/specgen -in SPEC.md -out web/spec.html
+
 RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" \
       -o /out/hidden-web ./cmd/hidden-web
 
@@ -40,7 +45,7 @@ RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" \
 # deleting them afterwards would not. set -eu so a failed copy aborts the layer
 # rather than leaving a half-populated site.
 RUN set -eu; \
-    ASSETS="index.html styles.css app.js i18n.js hidden.js hidden.worker.js hidden.wasm wasm_exec.js"; \
+    ASSETS="index.html spec.html styles.css app.js i18n.js hidden.js hidden.worker.js hidden.wasm wasm_exec.js"; \
     mkdir -p /out/web; \
     cd web && cp $ASSETS /out/web/; \
     cd /out/web && for f in $ASSETS; do brotli -q 11 -k "$f"; gzip -9 -k "$f"; done

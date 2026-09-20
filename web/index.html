@@ -24,6 +24,7 @@
     <nav class="tabs" data-i18n-aria-label="nav.aria" aria-label="Choose an action">
       <button class="tab" id="tab-hide" data-panel="panel-hide" aria-selected="true" data-i18n="tabs.hide">Hide a secret</button>
       <button class="tab" id="tab-reveal" data-panel="panel-reveal" aria-selected="false" data-i18n="tabs.reveal">Reveal a secret</button>
+      <button class="tab" id="tab-spec" data-panel="panel-spec" aria-selected="false" data-i18n="tabs.spec">Spec</button>
     </nav>
 
     <!-- ================= HIDE ================= -->
@@ -146,6 +147,14 @@
             <button class="btn" id="reveal-hide-secret" type="button" data-i18n="reveal.clearNow">Clear now</button>
           </div>
         </div>
+      </section>
+
+      <!-- ================= SPEC ==================
+           Filled on first use from spec.html, which `make spec` renders from
+           SPEC.md at build time. Empty here so the 17 KB of specification is
+           not in the bytes every visitor downloads to hide a secret. -->
+      <section class="panel" id="panel-spec" aria-labelledby="tab-spec" hidden>
+        <article class="spec" id="spec-body" aria-busy="true" data-i18n="spec.loading">Loading the specification…</article>
       </section>
     </main>
 
