@@ -363,35 +363,46 @@ function selectTab(tabId) {
   if (tabId !== "tab-hide") clearHide();
   if (tabId !== "tab-reveal") clearReveal();
 
-  if (tabId === "tab-spec") loadSpec();
+  const doc = DOCUMENT_TABS[tabId];
+  if (doc) loadDocument(doc);
 }
 
-// loadSpec fills the Spec panel the first time it is opened.
-//
-// The markup comes from spec.html, which `make spec` renders from SPEC.md at
-// build time -- same origin, same deployment, no user input anywhere near it,
-// which is what makes assigning innerHTML the right tool here. It is also why
-// specgen leaves goldmark's raw-HTML escaping on: the fragment is markup this
-// build produced, not markup the document's author can smuggle through.
-//
-// Deferred to first use because it is ~21 KB that a visitor who only wants to
-// hide a secret never needs to download.
-let specLoaded = false;
+// --- document tabs -----------------------------------------------------------
 
-async function loadSpec() {
-  if (specLoaded) return;
-  const el = $("spec-body");
+// The tabs whose content is prose rendered from the repo's markdown by
+// `make docs`, rather than a flow the user drives. Each entry maps a tab to the
+// element it fills, the fragment it fetches, and the key for a failure message.
+const DOCUMENT_TABS = {
+  "tab-spec": { el: "spec-body", url: "./spec.html", failed: "spec.failed" },
+  "tab-about": { el: "about-body", url: "./about.html", failed: "about.failed" },
+};
+
+const documentsLoaded = new Set();
+
+// loadDocument fills one of those panels the first time it is opened.
+//
+// The markup comes from a fragment this build rendered -- same origin, same
+// deployment, no user input anywhere near it -- which is what makes assigning
+// innerHTML the right tool rather than a shortcut. It is also why specgen
+// leaves goldmark's raw-HTML escaping on: the fragment is markup the build
+// produced, not markup a document's author can smuggle through.
+//
+// Deferred to first use because a visitor who only wants to hide a secret
+// never needs to download the specification to do it.
+async function loadDocument({ el: elId, url, failed }) {
+  if (documentsLoaded.has(url)) return;
+  const el = $(elId);
   try {
-    const res = await fetch("./spec.html");
+    const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     el.innerHTML = await res.text();
     el.removeAttribute("aria-busy");
-    // The placeholder is translated; the rendered specification is not, so
-    // stop applyStatic from overwriting it on the next language change.
+    // The placeholder is translated; the rendered document is not, so stop
+    // applyStatic from overwriting it on the next language change.
     el.removeAttribute("data-i18n");
-    specLoaded = true;
+    documentsLoaded.add(url);
   } catch (err) {
-    el.textContent = t("spec.failed", { msg: err.message || err });
+    el.textContent = t(failed, { msg: err.message || err });
   }
 }
 

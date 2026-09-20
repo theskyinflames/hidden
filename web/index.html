@@ -25,6 +25,7 @@
       <button class="tab" id="tab-hide" data-panel="panel-hide" aria-selected="true" data-i18n="tabs.hide">Hide a secret</button>
       <button class="tab" id="tab-reveal" data-panel="panel-reveal" aria-selected="false" data-i18n="tabs.reveal">Reveal a secret</button>
       <button class="tab" id="tab-spec" data-panel="panel-spec" aria-selected="false" data-i18n="tabs.spec">Spec</button>
+      <button class="tab" id="tab-about" data-panel="panel-about" aria-selected="false" data-i18n="tabs.about">About the author</button>
     </nav>
 
     <!-- ================= HIDE ================= -->
@@ -155,6 +156,12 @@
            not in the bytes every visitor downloads to hide a secret. -->
       <section class="panel" id="panel-spec" aria-labelledby="tab-spec" hidden>
         <article class="spec" id="spec-body" aria-busy="true" data-i18n="spec.loading">Loading the specification…</article>
+      </section>
+
+      <!-- ============ ABOUT THE AUTHOR ============
+           Same build-time pipeline as the Spec tab, rendered from ABOUT.md. -->
+      <section class="panel" id="panel-about" aria-labelledby="tab-about" hidden>
+        <article class="spec" id="about-body" aria-busy="true" data-i18n="about.loading">Loading…</article>
       </section>
     </main>
 
