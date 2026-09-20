@@ -82,8 +82,11 @@ jobs:
     permissions:
       contents: read
     env:
-      # From the pages.dev hostname: <branch>.<project>.pages.dev.
-      PROJECT: hidden-7g0
+      # The project name, which is not the hostname's first label. Cloudflare
+      # appended -7g0 to the domain because hidden.pages.dev was taken, so the
+      # project is `hidden` while the site serves from hidden-7g0.pages.dev.
+      # `wrangler pages project list` prints both columns.
+      PROJECT: hidden
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
