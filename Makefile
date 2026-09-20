@@ -29,11 +29,15 @@ wasm:
 	cp "$(shell go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
 	chmod u+w web/wasm_exec.js
 
-# Render SPEC.md into the HTML fragment the Spec tab loads. Build time, never
-# request time: this is what lets cmd/hidden-web stay a standard-library-only
-# file server while the site still shows a formatted specification.
-spec:
-	go run ./cmd/specgen -in SPEC.md -out web/spec.html
+# Render the repo's markdown into the HTML fragments the app's document tabs
+# load. Build time, never request time: this is what lets cmd/hidden-web stay a
+# standard-library-only file server while the site still shows formatted prose.
+#
+# One target rather than one per document, so adding a tab is a line here and a
+# line in assetNames rather than a new rule to forget to wire into dist.
+docs:
+	go run ./cmd/specgen -in SPEC.md  -out web/spec.html
+	go run ./cmd/specgen -in ABOUT.md -out web/about.html
 
 install:
 	cd cmd/hidden && go install .
@@ -43,7 +47,7 @@ install:
 # WASM module first, since web/ is incomplete without it. Override the port with
 # `make serve PORT=9000`.
 PORT ?= 8000
-serve: wasm spec
+serve: wasm docs
 	go run ./cmd/hidden-web -dir web -port $(PORT)
 
 # Assemble the deployable static site in dist/ (see DOCKERIZE_AND_DEPLOY.md):
@@ -61,7 +65,7 @@ serve: wasm spec
 # dist/ exists.
 DIST ?= dist
 .PHONY: dist
-dist: wasm spec
+dist: wasm docs
 	rm -rf $(DIST)
 	go run ./cmd/hidden-web -dir web -dist $(DIST)
 

@@ -22,11 +22,12 @@ import (
 // assets and must never be served.
 //
 // Every name here must exist at startup, so a missing build output (hidden.wasm
-// and wasm_exec.js are produced by `make wasm`, spec.html by `make spec`, none
+// and wasm_exec.js are produced by `make wasm`, spec.html and about.html by `make docs`, none
 // of them committed) fails loudly instead of producing a site that half works.
 var assetNames = []string{
 	"index.html",
 	"spec.html",
+	"about.html",
 	"styles.css",
 	"app.js",
 	"i18n.js",
