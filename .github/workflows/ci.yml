@@ -1,0 +1,112 @@
+# Test, lint, then build and publish the container image.
+#
+# One workflow rather than several so the publish step can actually depend on
+# the gates: a job cannot need one in another workflow, and an image that ships
+# without its tests having passed is the failure this is here to prevent.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A second push to the same branch makes the first run pointless. Never cancel
+# on main, though: that run is what publishes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # go.mod is the single source of truth for the version, so CI, the
+      # Dockerfile's pinned builder (go1.26.8) and a developer's machine cannot
+      # silently disagree about which toolchain built what.
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          check-latest: false
+
+      - run: go build ./...
+      - run: go vet ./...
+
+      # -race, because every interesting path in this program is concurrent:
+      # the server's handlers and the WASM adapter's worker plumbing.
+      - run: go test -race ./...
+
+      # Includes the spec-decoder conformance suite, which is what keeps
+      # SPEC.md honest about the format the CLI and the browser both write.
+      - name: go.mod and go.sum are tidy
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          check-latest: false
+
+      # Pinned deliberately. golangci-lint reads the export data of the
+      # packages it analyses, so a binary built with an older Go than the one
+      # that compiled the code panics rather than reporting anything -- the
+      # exact failure recorded in DOCKERIZE_AND_DEPLOY.md. v2.13.2 is built
+      # with go1.27, which is at or ahead of every toolchain here.
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.13.2
+
+  publish:
+    name: publish to ghcr
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, lint]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      # Lowercase and literal: GHCR rejects uppercase, and github.actor is
+      # whoever pushed, which is not a name to build a repository path from.
+      IMAGE: ghcr.io/theskyinflames/hidden-web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The workflow's own token. No PAT, nothing stored in repository secrets.
+      - name: Log in to GHCR
+        run: |
+          echo '${{ secrets.GITHUB_TOKEN }}' \
+            | docker login ghcr.io -u '${{ github.actor }}' --password-stdin
+
+      # Tagged with the commit SHA, never latest: a rollback is then
+      # redeploying a digest that already exists rather than rebuilding a tag
+      # and hoping it resolves to the same bytes.
+      - name: Build
+        run: docker build -t "$IMAGE:$GITHUB_SHA" .
+
+      - name: Push
+        run: docker push "$IMAGE:$GITHUB_SHA"
+
+      # The digest is what step 5 deploys (gcloud run deploy --image ...@sha256:).
+      # Recording it here means the tag never has to be trusted to resolve.
+      - name: Record the digest
+        run: |
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA")
+          {
+            echo "### Published"
+            echo
+            echo '```'
+            echo "$digest"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
