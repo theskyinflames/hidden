@@ -98,8 +98,9 @@ jobs:
       - name: Push
         run: docker push "$IMAGE:$GITHUB_SHA"
 
-      # The digest is what step 5 deploys (gcloud run deploy --image ...@sha256:).
-      # Recording it here means the tag never has to be trusted to resolve.
+      # Nothing deploys from this image -- the site ships as static files (see
+      # DOCKERIZE_AND_DEPLOY.md) -- but recording the digest keeps it a usable
+      # rollback target without the tag ever having to be trusted to resolve.
       - name: Record the digest
         run: |
           digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA")

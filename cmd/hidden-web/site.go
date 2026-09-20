@@ -144,7 +144,7 @@ func loadAsset(dir, name string) (asset, error) {
 func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Applied to every response, including 404s and 405s: a policy that only
 	// covers the happy path is not a policy.
-	s.setSecurityHeaders(w)
+	s.setSecurityHeaders(w.Header())
 
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -204,8 +204,12 @@ func (a asset) pick(acceptEncoding string) representation {
 	return a.identity
 }
 
-func (s *site) setSecurityHeaders(w http.ResponseWriter) {
-	h := w.Header()
+// setSecurityHeaders applies the site's response-header policy to h.
+//
+// It takes an http.Header rather than a ResponseWriter so that the _headers
+// file written by -dist can be generated from this same function: a static
+// host and the container then cannot disagree about the policy.
+func (s *site) setSecurityHeaders(h http.Header) {
 	h.Set("Content-Security-Policy", contentSecurityPolicy)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
