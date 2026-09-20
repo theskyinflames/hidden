@@ -92,6 +92,14 @@
           </li>
         </ol>
 
+        <!-- The footer carries the full disclaimer, but this is the moment a
+             visitor is about to commit a seed phrase, so the short form of it
+             belongs here too, where it is actually read. -->
+        <p class="note note--risk" data-i18n-html="hide.risk">
+          Provided as-is, with no warranty — you use it at your own risk. Keep another
+          copy of anything you can't afford to lose.
+        </p>
+
         <div class="actions">
           <button class="btn btn--primary" id="hide-run" disabled data-i18n="hide.run">Hide secret</button>
           <button class="btn" id="hide-clear" type="button" data-i18n="action.clear">Clear</button>
@@ -172,7 +180,13 @@
         <li data-i18n-html="caveats.wiping"><strong>Wiping is best-effort.</strong></li>
         <li data-i18n-html="caveats.png"><strong>PNG output only.</strong></li>
         <li data-i18n-html="caveats.scope"><strong>Scope.</strong></li>
+        <li data-i18n-html="caveats.unaudited"><strong>Unaudited.</strong></li>
       </ul>
+
+      <p class="disclaimer" data-i18n-html="caveats.warranty">
+        <strong>No warranty.</strong> Provided as-is; you use it at your own risk.
+      </p>
+      <p class="copyright" data-i18n="caveats.copyright">© 2026 Jaume Arús. All rights reserved.</p>
     </footer>
 
     <script type="module" src="./app.js"></script>
