@@ -356,9 +356,43 @@ function selectTab(tabId) {
     tab.setAttribute("aria-selected", String(on));
     $(tab.dataset.panel).hidden = !on;
   }
-  // Switching away from a flow clears its sensitive state.
-  if (tabId === "tab-hide") clearReveal();
-  else clearHide();
+  // Switching away from a flow clears its sensitive state. Written as two
+  // independent checks rather than if/else: with a third tab, "not hide"
+  // stopped implying "reveal", and an else-branch would have left the reveal
+  // fields populated behind the Spec tab.
+  if (tabId !== "tab-hide") clearHide();
+  if (tabId !== "tab-reveal") clearReveal();
+
+  if (tabId === "tab-spec") loadSpec();
+}
+
+// loadSpec fills the Spec panel the first time it is opened.
+//
+// The markup comes from spec.html, which `make spec` renders from SPEC.md at
+// build time -- same origin, same deployment, no user input anywhere near it,
+// which is what makes assigning innerHTML the right tool here. It is also why
+// specgen leaves goldmark's raw-HTML escaping on: the fragment is markup this
+// build produced, not markup the document's author can smuggle through.
+//
+// Deferred to first use because it is ~21 KB that a visitor who only wants to
+// hide a secret never needs to download.
+let specLoaded = false;
+
+async function loadSpec() {
+  if (specLoaded) return;
+  const el = $("spec-body");
+  try {
+    const res = await fetch("./spec.html");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    el.innerHTML = await res.text();
+    el.removeAttribute("aria-busy");
+    // The placeholder is translated; the rendered specification is not, so
+    // stop applyStatic from overwriting it on the next language change.
+    el.removeAttribute("data-i18n");
+    specLoaded = true;
+  } catch (err) {
+    el.textContent = t("spec.failed", { msg: err.message || err });
+  }
 }
 
 // --- status + language -------------------------------------------------------

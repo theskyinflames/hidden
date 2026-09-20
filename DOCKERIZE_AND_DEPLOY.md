@@ -34,16 +34,16 @@ make wasm                   build stage · golang:1.26-bookworm
   cp $GOROOT/lib/wasm/…         ├ cp $GOROOT/lib/wasm/… → wasm_exec.js
     │                           ├ CGO_ENABLED=0        → /out/hidden-web
     ▼                           └ brotli -q 11/gzip -9 → *.br *.gz
-hidden-web -dist                │  COPY — binary + 8 allowlisted assets
-  8 allowlisted assets          ▼
+hidden-web -dist                │  COPY — binary + 9 allowlisted assets
+  9 allowlisted assets          ▼
   _headers  ← generated     runtime image · distroless/static:nonroot
     │         from the same     no shell · no toolchain · uid 65532
     │         setSecurityHeaders                        · read-only
     ▼                           │  push — GHCR (public artifact)
 static host · Cloudflare Pages  ▼
   managed TLS · cannot bill   a container runtime, if ever needed
-    │  HTTPS — 8 files + _headers   (Cloud Run, Railway, Render …)
-    │  ~1 MB, host-compressed   │  HTTPS — 8 files, 870 KB brotli-11
+    │  HTTPS — 9 files + _headers   (Cloud Run, Railway, Render …)
+    │  ~1 MB, host-compressed   │  HTTPS — 9 files, 864 KB brotli-11
     ▼                           ▼
 ──────────────────────── trust boundary ────────────────────────
 browser tab
@@ -76,7 +76,7 @@ before.
 | Assets | served from a directory copied into the image, not embedded |
 | Base image | `gcr.io/distroless/static-debian12:nonroot` |
 | Deploy target | A static host (Cloudflare Pages), fed by `make dist` |
-| Deploy artifact | 8 allowlisted assets + a generated `_headers` file |
+| Deploy artifact | 9 allowlisted assets + a generated `_headers` file |
 | Container | Kept for local development, portability and as a build artifact |
 | Port | `-port` flag › `$PORT` env › `8080` |
 | Registry | GHCR for the public image; Artifact Registry only if the container is ever deployed |
@@ -122,28 +122,32 @@ serving the result is strictly better, and it needs **no Go brotli
 dependency** — the build stage runs the `brotli` CLI and the server picks a
 file.
 
-Measured from the built image, so these are the bytes the site actually
-serves. `make wasm` once produced a larger module than this, because only the
-Dockerfile passed `-trimpath -ldflags="-s -w"`; both paths now share
-`RELEASE_FLAGS` from the [`Makefile`](Makefile), so a `make dist` module and an
-image module differ only by the Go toolchain that built them — the Dockerfile
-pins golang:1.26, and a newer local toolchain will not match these to the
-byte.
+Measured from `make dist` output, brotli q11 applied per file, so these are
+the bytes the site serves. `make wasm` once produced a larger module than the
+image's, because only the Dockerfile passed `-trimpath -ldflags="-s -w"`; both
+paths now share `RELEASE_FLAGS` from the [`Makefile`](Makefile), so a `dist`
+module and an image module differ only by the Go toolchain that built them —
+the Dockerfile pins golang:1.26, and a newer local toolchain will not match
+these to the byte. The module row above came from a go1.27 build and is
+therefore ~127 KB above what CI ships; every other row is toolchain-independent.
 
 | Asset | Raw | Brotli q11 |
 |---|---:|---:|
-| `hidden.wasm` | 3,839,333 | 812,775 |
-| `i18n.js` | 18,481 | 5,165 |
-| `app.js` | 18,026 | 4,979 |
+| `hidden.wasm` | 3,966,146 | 836,599 |
+| `spec.html` | 21,438 | 6,372 |
+| `i18n.js` | 19,120 | 5,328 |
+| `app.js` | 19,469 | 5,476 |
 | `wasm_exec.js` | 16,992 | 3,753 |
-| `index.html` | 9,130 | 2,029 |
-| `styles.css` | 6,776 | 1,768 |
+| `index.html` | 9,759 | 2,186 |
+| `styles.css` | 8,581 | 2,232 |
 | `hidden.js` | 3,491 | 1,291 |
 | `hidden.worker.js` | 2,715 | 1,075 |
-| **Total** | **3,914,944** | **832,835** |
+| **Total** | **4,067,711** | **864,312** |
 
-A cold visitor pays **833 KB** instead of 3.91 MB — a 4.7× reduction, and the
-WASM module is 98% of it. Two rules the negotiation must follow: derive
+A cold visitor pays **864 KB** instead of 4.07 MB — a 4.7× reduction, and the
+WASM module is 97% of it. `spec.html` adds 6 KB compressed, and only for
+visitors who open the Spec tab: app.js fetches it on first use rather than
+inlining it into the page everyone loads. Two rules the negotiation must follow: derive
 `Content-Type` from the *original* extension, not from `.br`, and always send
 `Vary: Accept-Encoding` or a cache will hand a brotli body to a client that
 cannot read it.
@@ -174,7 +178,7 @@ server does and then writes it to a directory instead of to a response:
 
 ```
 make dist                    →  dist/
-    ├ the 8 allowlisted assets, identity-encoded
+    ├ the 9 allowlisted assets, identity-encoded
     ├ _headers                   the response-header rules, generated
     └ 404.html                   or the host serves index.html for everything
 ```

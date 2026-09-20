@@ -157,3 +157,44 @@ input:focus, textarea:focus, select:focus, .dropzone:focus { outline: 2px solid 
 .caveats ul { padding-left: 1.1rem; }
 .caveats li { margin: 0.35rem 0; }
 .caveats code { background: var(--bg); padding: 0 0.3rem; border-radius: 4px; }
+
+/* --- rendered specification ------------------------------------------------
+   The Spec panel holds markup generated from SPEC.md by `make spec`, so these
+   rules style goldmark's output rather than hand-written elements. Everything
+   uses the existing tokens, which is what keeps dark mode working without a
+   second set of colours. */
+.spec { line-height: 1.65; overflow-wrap: break-word; }
+.spec > :first-child { margin-top: 0; }
+.spec h1, .spec h2, .spec h3, .spec h4 { line-height: 1.25; margin: 1.6em 0 .6em; }
+.spec h1 { font-size: 1.5rem; }
+.spec h2 { font-size: 1.25rem; border-bottom: 1px solid var(--border); padding-bottom: .3rem; }
+.spec h3 { font-size: 1.05rem; }
+.spec a { color: var(--accent); }
+.spec code {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: .1em .35em;
+  font-size: .9em;
+}
+/* The border and padding belong to the block, not to each span inside it. */
+.spec pre {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: .85rem 1rem;
+  overflow-x: auto;
+}
+.spec pre code { background: none; border: 0; padding: 0; font-size: .875rem; }
+.spec blockquote {
+  margin: 1em 0;
+  padding: .1rem 1rem;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+}
+/* Wrapped in its own scroll container: a wide table must not widen the page
+   on a phone, which is the whole reason the panel is not just `overflow: auto`. */
+.spec table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .925rem; display: block; overflow-x: auto; }
+.spec th, .spec td { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; vertical-align: top; }
+.spec th { background: var(--bg); }
+.spec hr { border: 0; border-top: 1px solid var(--border); margin: 2em 0; }

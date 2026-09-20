@@ -8,5 +8,8 @@
 /web/wasm_exec.js
 /web/smoke.html
 
+# Rendered from SPEC.md by `make spec`; the source of truth is the markdown.
+/web/spec.html
+
 # Static-site build output (regenerate with `make dist`).
 /dist/

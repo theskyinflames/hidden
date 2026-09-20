@@ -18,6 +18,9 @@ const LOCALES = {
     "nav.aria": "Choose an action",
     "tabs.hide": "Hide a secret",
     "tabs.reveal": "Reveal a secret",
+    "tabs.spec": "Spec",
+    "spec.loading": "Loading the specification…",
+    "spec.failed": "The specification could not be loaded: {msg}",
 
     "hide.step1": "1 — Carrier photo (PNG or JPEG)",
     "hide.drop.aria": "Choose or drop a carrier image",
@@ -101,6 +104,9 @@ const LOCALES = {
     "nav.aria": "Trieu una acció",
     "tabs.hide": "Amaga un secret",
     "tabs.reveal": "Revela un secret",
+    "tabs.spec": "Especificació",
+    "spec.loading": "S’està carregant l’especificació…",
+    "spec.failed": "No s’ha pogut carregar l’especificació: {msg}",
 
     "hide.step1": "1 — Foto portadora (PNG o JPEG)",
     "hide.drop.aria": "Trieu o deixeu anar una imatge portadora",
@@ -186,6 +192,9 @@ const LOCALES = {
     "nav.aria": "Elige una acción",
     "tabs.hide": "Ocultar un secreto",
     "tabs.reveal": "Revelar un secreto",
+    "tabs.spec": "Especificación",
+    "spec.loading": "Cargando la especificación…",
+    "spec.failed": "No se ha podido cargar la especificación: {msg}",
 
     "hide.step1": "1 — Foto portadora (PNG o JPEG)",
     "hide.drop.aria": "Elige o suelta una imagen portadora",
@@ -273,17 +282,18 @@ const STORAGE_KEY = "hidden.lang";
 
 let current = FALLBACK;
 
-// pickInitialLocale prefers a previously saved choice, then the browser's
-// preferred languages, then English.
+// pickInitialLocale prefers a previously saved choice, then English.
+//
+// The browser's Accept-Language used to decide this. It no longer does:
+// English is the default for everyone who has not chosen otherwise, so the
+// page a first-time visitor sees does not depend on their browser's settings.
+// An explicit choice still wins, and still persists -- that is the one signal
+// that says something about this site rather than about the machine.
 function pickInitialLocale() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved && SUPPORTED.includes(saved)) return saved;
   } catch { /* storage unavailable */ }
-  for (const pref of navigator.languages || [navigator.language || ""]) {
-    const base = pref.toLowerCase().split("-")[0];
-    if (SUPPORTED.includes(base)) return base;
-  }
   return FALLBACK;
 }
 
