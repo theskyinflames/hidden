@@ -393,23 +393,41 @@ proved in one pass.
 
 ### 4 — Registry and CI
 
-- [ ] Test-and-lint workflow first, with `golangci-lint` pinned to the
-      toolchain — this is what makes the lint gate run at all, and it gates
-      everything after it.
-- [ ] Build and push to GHCR on push to `main`, tagged with the commit SHA.
+Everything that needs no cloud account is done, in
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) and
+[`.github/dependabot.yml`](.github/dependabot.yml). One workflow rather than
+several, because a job cannot `needs:` one in another workflow and the publish
+step has to depend on the gates.
+
+- [x] Test-and-lint workflow first. `go build`, `go vet`, `go test -race` and a
+      `go mod tidy` diff check; `golangci-lint` pinned to **v2.13.2**, which is
+      built with go1.27 — the linter reads the export data of what it analyses,
+      so a binary built with an *older* Go than the code panics instead of
+      reporting (the failure recorded under *Details that will bite*). The Go
+      version comes from `go.mod` in every job, so CI and the Dockerfile's
+      pinned builder cannot silently disagree. *(Turning the gate on took one
+      fix: an unchecked `fmt.Fprintln` in the `-h` usage text.)*
+- [x] Build and push to GHCR on push to `main`, tagged with the commit SHA and
+      never `latest`, gated behind both jobs. It authenticates with the
+      workflow's own `GITHUB_TOKEN` — no PAT, nothing in repository secrets —
+      and writes the pushed digest to the run summary, which is what step 5
+      deploys.
 - [ ] GCP project, Artifact Registry repository, Workload Identity Federation
-      binding. No JSON key in a repository secret.
-- [ ] Automate the base-image digest bumps. The pins in the
+      binding. No JSON key in a repository secret. **The one part that needs an
+      account**; the workflow that consumes them is a second push step and a
+      deploy step on top of what is already there.
+- [x] Automate the base-image digest bumps. The pins in the
       [`Dockerfile`](Dockerfile) are deliberately frozen, which also means a
       CVE fix in `golang:1.26-bookworm` or in the distroless base reaches the
-      image only when somebody re-pins it — and nothing announces that. A
-      `.github/dependabot.yml` with `package-ecosystem: docker` watches both
-      `FROM` lines and opens a PR when a pinned digest falls behind its tag,
-      which is the whole point: the update arrives as a reviewable diff and a
-      green build rather than as a silent change under a moving tag. Renovate
-      does the same job if it is already in use elsewhere; Dependabot is
-      GitHub-native and needs no app installed. Either way the manual path
-      stays valid — `podman pull` the tag, then
+      image only when somebody re-pins it — and nothing announces that.
+      Dependabot's `docker` ecosystem watches both `FROM` lines and opens a PR
+      when a pin falls behind its tag, so the update arrives as a reviewable
+      diff and a green build rather than as a silent change under a moving tag.
+      The `github-actions` ecosystem is there for the same reason — the actions
+      in `ci.yml` are pinned to commit SHAs, which are pins into somebody
+      else's repository — and `gomod` because one of the three direct
+      dependencies is `golang.org/x/crypto`. The manual path stays valid:
+      `podman pull` the tag, then
       `podman image inspect <image> --format '{{index .RepoDigests 0}}'`.
 
 ### 5 — Deploy
