@@ -352,6 +352,87 @@ exchanged for short-lived GCP credentials, so there is no long-lived secret to
 leak and nothing to rotate. On a public security tool, a committed key pattern
 would undercut everything else the project argues for.
 
+### The two repository secrets
+
+The deploy job reads `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
+Neither can be committed, so a fresh clone of this repository cannot deploy
+until somebody sets them by hand, once.
+
+**The account ID** is not a secret in any meaningful sense — it identifies, it
+does not authenticate — and it is stored as one only so both values live in the
+same place. `npx wrangler whoami` prints it; so does the dashboard URL, which
+reads `dash.cloudflare.com/<account-id>/…` once you are logged in.
+
+**The API token** is a real credential. At
+`dash.cloudflare.com/profile/api-tokens`: *Create Token*, then scroll past the
+templates to **Create Custom Token**. It needs exactly one permission row —
+
+```
+Account   ·   Cloudflare Pages   ·   Edit
+```
+
+— and, under *Account Resources*, an `Include` naming the account that holds
+the project. Nothing else.
+
+Three traps on that form, each of which cost a CI run here:
+
+- **The first dropdown must read `Account`.** It defaults to `User`, and
+  `Cloudflare Pages` does not appear in the second list until it says
+  `Account`. A token without the permission still *authenticates* — wrangler
+  resolves the account and prints it — and then fails on the API call with
+  `Authentication error [code: 10000]` against
+  `/accounts/<id>/pages/projects/<project>`. That reads like a bad token and is
+  not one, which is what makes it expensive.
+- **The scope selector exists only on the Custom Token form.** Start from a
+  template and the permissions come pre-filled and locked, with no dropdown to
+  find. Check also that you are under *My Profile → API Tokens* rather than
+  *Manage Account → Account API Tokens*; the two pages look alike and offer
+  different permission lists.
+- **Not the Global API Key, and not the "Edit Cloudflare Workers" template.**
+  The first authenticates everything in the account and cannot be revoked on
+  its own; the second bundles Workers, KV, R2 and D1 for a job that deploys a
+  directory of static files.
+
+The token is shown once, on the final screen. Set both from there:
+
+```fish
+gh secret set CLOUDFLARE_ACCOUNT_ID
+gh secret set CLOUDFLARE_API_TOKEN
+```
+
+Each prompts for its value and reads it off the terminal, so neither lands in
+shell history. `gh secret list` then confirms both exist — it prints names and
+timestamps, never values, because repository secrets are write-only once set.
+Rotating a token is the same command again, and the workflow masks both in job
+logs.
+
+Verify the token before spending a CI run on it, since this is the exact call
+the deploy makes:
+
+```fish
+set CF_ACCOUNT (npx wrangler whoami | grep -oE '[0-9a-f]{32}' | head -1)
+read -s -P "Token: " CF_TOKEN
+curl -s -H "Authorization: Bearer $CF_TOKEN" \
+  "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/pages/projects" \
+  | head -c 400
+```
+
+`read -s` keeps the token off the screen, and quoting the URL matters in fish,
+where a bare `<` would be read as a redirection.
+
+`"success": true` and a list of projects means the token is correct. A second
+`code: 10000` means the permission did not take, and editing the existing token
+(⋯ → *Edit*) applies it without reissuing, so the secret already set stays
+valid.
+
+That output is worth reading for a second reason: it prints the project's
+**name**, which is not necessarily the first label of its hostname. Cloudflare
+appended a suffix to this project's domain because `hidden.pages.dev` was
+taken, so `PROJECT: hidden` in the workflow serves
+`hidden-7g0.pages.dev` — and a `--project-name` taken from the URL fails with
+`The Pages project "…" does not exist`, after authenticating perfectly.
+`wrangler pages project list` prints the two columns side by side.
+
 ## Explicitly deferred — not now
 
 - **Embedding the assets into the binary.** A `//go:embed` behind a build tag
@@ -540,7 +621,8 @@ step has to depend on the gates.
       version: `make wasm` copies `wasm_exec.js` out of `$GOROOT`, so a
       toolchain other than the one in `go.mod` desynchronises the loader from
       the module. Needs `CLOUDFLARE_API_TOKEN` (scoped to **Cloudflare Pages:
-      Edit**, nothing else) and `CLOUDFLARE_ACCOUNT_ID` as repository secrets.
+      Edit**, nothing else) and `CLOUDFLARE_ACCOUNT_ID` as repository secrets;
+      *The two repository secrets*, above, is how to create and set them.
 - [ ] GCP project, Artifact Registry repository, Workload Identity Federation
       binding — **only if the container becomes the deploy artifact after
       all**. Cloud Run pulls from Artifact Registry and not from GHCR, so this
