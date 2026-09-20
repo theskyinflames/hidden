@@ -1,8 +1,9 @@
-# Test, lint, then build and publish the container image.
+# Test, lint, then deploy the site and publish the container image.
 #
-# One workflow rather than several so the publish step can actually depend on
-# the gates: a job cannot need one in another workflow, and an image that ships
-# without its tests having passed is the failure this is here to prevent.
+# One workflow rather than several so the deploy and publish steps can actually
+# depend on the gates: a job cannot need one in another workflow, and a site
+# that ships without its tests having passed is the failure this is here to
+# prevent.
 name: CI
 
 on:
@@ -67,6 +68,56 @@ jobs:
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.13.2
+
+  # The deploy. It builds with `make dist` -- the same command a developer runs
+  # -- rather than using Cloudflare's Git integration, whose build image pins
+  # its own Go version: `make wasm` copies wasm_exec.js out of $GOROOT, so a
+  # toolchain that is not the one from go.mod desynchronises the loader from
+  # the module it drives. Building here keeps the single source of truth.
+  deploy:
+    name: deploy to cloudflare pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, lint]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      # From the pages.dev hostname: <branch>.<project>.pages.dev.
+      PROJECT: hidden-7g0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          check-latest: false
+
+      # Writes the 8 allowlisted assets, the generated _headers, and the
+      # 404.html without which Pages answers every unmatched path with
+      # index.html and a 200.
+      - name: Assemble the site
+        run: make dist
+
+      # --branch main is what makes this the production deployment rather than
+      # a preview; the job's `if:` is what keeps a pull request from reaching
+      # it. Both are needed -- either one alone would publish from the wrong
+      # place.
+      - name: Deploy
+        id: deploy
+        uses: cloudflare/wrangler-action@ebbaa1584979971c8614a24965b4405ff95890e0 # v4.0.0
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.135.0"
+          command: pages deploy dist --project-name ${{ env.PROJECT }} --branch main
+
+      - name: Record the deployment
+        run: |
+          {
+            echo "### Deployed"
+            echo
+            echo "${{ steps.deploy.outputs.deployment-url }}"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     name: publish to ghcr

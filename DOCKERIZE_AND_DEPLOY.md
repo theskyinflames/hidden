@@ -336,10 +336,9 @@ part already carrying weight.
   `_headers`/served-response drift test.
 - `golangci-lint` at a version pinned to the toolchain (see *Details that will
   bite*, below).
-- **Still to add:** `make dist`, then publish `dist/` to Cloudflare Pages. The
-  same command a developer runs, so CI cannot assemble a site nobody can
-  reproduce locally, and behind the same gates as the publish job for the same
-  reason.
+- `make dist`, then `wrangler pages deploy` to Cloudflare Pages — the same
+  command a developer runs, so CI cannot assemble a site nobody can reproduce
+  locally, and behind the same gates as the image publish for the same reason.
 
 The image build and GHCR push stay in the workflow even though nothing deploys
 from them: they prove the container still builds from a clean checkout and keep
@@ -531,10 +530,17 @@ step has to depend on the gates.
       and writes the pushed digest to the run summary. Now that the deploy is
       static, that digest is a published artifact and a rollback target rather
       than the thing step 6 ships.
-- [ ] `make dist` in CI, published to Cloudflare Pages. It belongs in the same
-      workflow and behind the same gates, for the reason the publish job
-      already is: a deploy that can outrun its tests is exactly the failure the
-      gate exists to prevent.
+- [x] `make dist` in CI, published to Cloudflare Pages. In the same workflow
+      and behind the same gates, for the reason the image publish already is:
+      a deploy that can outrun its tests is exactly the failure the gate exists
+      to prevent. Two guards, both needed — the job's `if:` keeps a pull
+      request from reaching it, and `--branch main` is what makes the result a
+      production deployment rather than a preview. It builds here rather than
+      through Cloudflare's Git integration, whose build image pins its own Go
+      version: `make wasm` copies `wasm_exec.js` out of `$GOROOT`, so a
+      toolchain other than the one in `go.mod` desynchronises the loader from
+      the module. Needs `CLOUDFLARE_API_TOKEN` (scoped to **Cloudflare Pages:
+      Edit**, nothing else) and `CLOUDFLARE_ACCOUNT_ID` as repository secrets.
 - [ ] GCP project, Artifact Registry repository, Workload Identity Federation
       binding — **only if the container becomes the deploy artifact after
       all**. Cloud Run pulls from Artifact Registry and not from GHCR, so this
