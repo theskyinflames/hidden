@@ -21,6 +21,9 @@ const LOCALES = {
     "tabs.spec": "Spec",
     "spec.loading": "Loading the specification…",
     "spec.failed": "The specification could not be loaded: {msg}",
+    "tabs.about": "About the author",
+    "about.loading": "Loading…",
+    "about.failed": "This page could not be loaded: {msg}",
 
     "hide.step1": "1 — Carrier photo (PNG or JPEG)",
     "hide.drop.aria": "Choose or drop a carrier image",
@@ -107,6 +110,9 @@ const LOCALES = {
     "tabs.spec": "Especificació",
     "spec.loading": "S’està carregant l’especificació…",
     "spec.failed": "No s’ha pogut carregar l’especificació: {msg}",
+    "tabs.about": "Sobre l’autor",
+    "about.loading": "S’està carregant…",
+    "about.failed": "No s’ha pogut carregar aquesta pàgina: {msg}",
 
     "hide.step1": "1 — Foto portadora (PNG o JPEG)",
     "hide.drop.aria": "Trieu o deixeu anar una imatge portadora",
@@ -195,6 +201,9 @@ const LOCALES = {
     "tabs.spec": "Especificación",
     "spec.loading": "Cargando la especificación…",
     "spec.failed": "No se ha podido cargar la especificación: {msg}",
+    "tabs.about": "Sobre el autor",
+    "about.loading": "Cargando…",
+    "about.failed": "No se ha podido cargar esta página: {msg}",
 
     "hide.step1": "1 — Foto portadora (PNG o JPEG)",
     "hide.drop.aria": "Elige o suelta una imagen portadora",
