@@ -3,11 +3,28 @@ default: test lint
 build:
 	go build -o bin/hidden ./cmd/hidden
 
+# The flags every path that ships the module builds it with. The Dockerfile
+# passes these to both its builds; `make wasm` did not, so `make dist`
+# published a module ~200 KB larger than the image's -- debug data downloaded
+# by every visitor and read by none. Defined once here so the two deployment
+# paths cannot drift again.
+#
+# -trimpath strips local filesystem paths (smaller, and reproducible off this
+# machine), -ldflags="-s -w" drops the symbol table and DWARF, and
+# -buildvcs=false keeps the commit out of the binary -- the Dockerfile needs
+# that because the build context has no .git, and matching it here is what
+# makes the two builds comparable at all.
+RELEASE_FLAGS ?= -trimpath -buildvcs=false -ldflags="-s -w"
+
 # Build the browser adapter into web/ (see WASM.md / WASM_API.md / web/README.md)
 # and copy the matching wasm_exec.js from this Go toolchain, so the committed JS
 # harness stays in lockstep with the module and the toolchain.
+#
+# Built with RELEASE_FLAGS even for `make serve`, so local development exercises
+# the bytes the site actually serves. Override with `make wasm RELEASE_FLAGS=`
+# for a module with symbols and DWARF intact.
 wasm:
-	GOOS=js GOARCH=wasm go build -o web/hidden.wasm ./cmd/hidden-wasm
+	GOOS=js GOARCH=wasm go build $(RELEASE_FLAGS) -o web/hidden.wasm ./cmd/hidden-wasm
 	rm -f web/wasm_exec.js
 	cp "$(shell go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
 	chmod u+w web/wasm_exec.js
