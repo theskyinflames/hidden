@@ -158,6 +158,16 @@ input:focus, textarea:focus, select:focus, .dropzone:focus { outline: 2px solid 
 .caveats li { margin: 0.35rem 0; }
 .caveats code { background: var(--bg); padding: 0 0.3rem; border-radius: 4px; }
 
+/* The legal half of the footer: the warranty disclaimer, then the copyright
+   line. Quieter than the caveats above it — present and legible, not shouting. */
+.disclaimer { margin: 1rem 0 0; padding-top: 0.85rem; border-top: 1px solid var(--border); font-size: 0.85rem; }
+.disclaimer code { background: var(--bg); padding: 0 0.3rem; border-radius: 4px; }
+.copyright { margin: 0.5rem 0 0; font-size: 0.8rem; }
+
+/* The same disclaimer in short form, immediately above the Hide button. The
+   rule is scoped to .note--risk so the result notes keep their plain styling. */
+.note--risk { margin: 1.25rem 0 0; padding-left: 0.7rem; border-left: 2px solid var(--border); }
+
 /* --- rendered specification ------------------------------------------------
    The Spec panel holds markup generated from SPEC.md by `make spec`, so these
    rules style goldmark's output rather than hand-written elements. Everything
