@@ -29,6 +29,12 @@ wasm:
 	cp "$(shell go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
 	chmod u+w web/wasm_exec.js
 
+# Render SPEC.md into the HTML fragment the Spec tab loads. Build time, never
+# request time: this is what lets cmd/hidden-web stay a standard-library-only
+# file server while the site still shows a formatted specification.
+spec:
+	go run ./cmd/specgen -in SPEC.md -out web/spec.html
+
 install:
 	cd cmd/hidden && go install .
 
@@ -37,7 +43,7 @@ install:
 # WASM module first, since web/ is incomplete without it. Override the port with
 # `make serve PORT=9000`.
 PORT ?= 8000
-serve: wasm
+serve: wasm spec
 	go run ./cmd/hidden-web -dir web -port $(PORT)
 
 # Assemble the deployable static site in dist/ (see DOCKERIZE_AND_DEPLOY.md):
@@ -55,7 +61,7 @@ serve: wasm
 # dist/ exists.
 DIST ?= dist
 .PHONY: dist
-dist: wasm
+dist: wasm spec
 	rm -rf $(DIST)
 	go run ./cmd/hidden-web -dir web -dist $(DIST)
 
