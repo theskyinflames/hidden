@@ -2,7 +2,7 @@
 // in its Spec tab.
 //
 // It runs at build time, never at request time, and its output is a static
-// asset like any other. That placement is deliberate: cmd/hidden-web is a file
+// asset like any other. That placement is deliberate: cmd/hddn-web is a file
 // server on the standard library alone (see DOCKERIZE_AND_DEPLOY.md), so the
 // markdown dependency lives here, in a program that never ships, rather than
 // in the server or anywhere near the cryptography.

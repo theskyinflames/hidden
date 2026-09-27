@@ -1,37 +1,37 @@
 # web — browser harness for the WASM module
 
-The Web Worker harness that runs `cmd/hidden-wasm` off the UI thread and exposes
+The Web Worker harness that runs `cmd/hddn-wasm` off the UI thread and exposes
 the Promise-returning API the UI ([UI.md](../UI.md)) imports. This is **Layer 1**
 of the frozen contract in [WASM_API.md](../WASM_API.md); the raw synchronous
 exports it wraps are **Layer 2**.
 
 ```
 UI code
-  │  import hidden from "./hidden.js"
-  │  hidden.hide(...) / hidden.reveal(...)   → Promise      (main thread)
+  │  import hddn from "./hddn.js"
+  │  hddn.hide(...) / hddn.reveal(...)   → Promise      (main thread)
   ▼
-hidden.js            main-thread wrapper: worker mgmt + id correlation
+hddn.js            main-thread wrapper: worker mgmt + id correlation
   │  postMessage ⇄ (this file's protocol)
   ▼
-hidden.worker.js     owns the wasm instance; runs Argon2 here, not on the UI thread
-  │  self.hiddenHide / self.hiddenReveal      (sync raw exports)
+hddn.worker.js     owns the wasm instance; runs Argon2 here, not on the UI thread
+  │  self.hddnHide / self.hddnReveal      (sync raw exports)
   ▼
-hidden.wasm          cmd/hidden-wasm  →  internal/app  →  internal/lib
+hddn.wasm          cmd/hddn-wasm  →  internal/app  →  internal/lib
 ```
 
 ## Files
 
 | File | Committed? | What |
 | --- | --- | --- |
-| `index.html` / `styles.css` / `app.js` | yes | the UI (Step 2, [UI.md](../UI.md)) — imports `hidden.js` and `i18n.js` |
+| `index.html` / `styles.css` / `app.js` | yes | the UI (Step 2, [UI.md](../UI.md)) — imports `hddn.js` and `i18n.js` |
 | `i18n.js` | yes | bundled en/ca/es dictionaries + `t()`; no runtime fetch |
-| `hidden.js` | yes | main-thread API (`hide` / `reveal` / `ready`) |
-| `hidden.worker.js` | yes | the Web Worker; loads and drives the wasm |
-| `hidden.wasm` | no (built) | `make wasm` → `GOOS=js GOARCH=wasm` build of `cmd/hidden-wasm` |
+| `hddn.js` | yes | main-thread API (`hide` / `reveal` / `ready`) |
+| `hddn.worker.js` | yes | the Web Worker; loads and drives the wasm |
+| `hddn.wasm` | no (built) | `make wasm` → `GOOS=js GOARCH=wasm` build of `cmd/hddn-wasm` |
 | `wasm_exec.js` | no (built) | copied by `make wasm` from this Go toolchain's `$GOROOT/lib/wasm/` |
 | `smoke.html` | no (throwaway) | headless harness smoke page (gitignored) |
 
-`hidden.wasm` and `wasm_exec.js` are build outputs (gitignored) so the committed
+`hddn.wasm` and `wasm_exec.js` are build outputs (gitignored) so the committed
 JS never drifts from the Go module or the toolchain. Regenerate both with:
 
 ```sh
@@ -41,19 +41,19 @@ make wasm
 ## Build & serve
 
 ```sh
-make wasm                 # produces web/hidden.wasm and web/wasm_exec.js
+make wasm                 # produces web/hddn.wasm and web/wasm_exec.js
 python3 -m http.server 8000 --directory web
 # open http://localhost:8000/  → the Hide / Reveal UI (index.html)
 ```
 
-`wasm_exec.js` must come from the **same toolchain** that built `hidden.wasm` —
+`wasm_exec.js` must come from the **same toolchain** that built `hddn.wasm` —
 `make wasm` copies the matching one, so don't hand-swap it.
 
 ## The postMessage protocol
 
 Deliberately small: one numeric `id` correlates each request with its response.
 This is an implementation detail of the wrapper — the UI never sees it, only the
-`hidden.*` Promises.
+`hddn.*` Promises.
 
 **Worker → main, lifecycle (no `id`):**
 

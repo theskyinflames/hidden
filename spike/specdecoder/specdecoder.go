@@ -53,9 +53,9 @@ var magic = []byte("HDN1")
 // exists for debugging this decoder, never for a caller to branch on.
 var ErrReject = errors.New("rejected")
 
-// ErrNotHidden reports that the image carries no recognizable header. SPEC.md
+// ErrNotHddn reports that the image carries no recognizable header. SPEC.md
 // §10.1 permits this to be distinguished, since the header is public.
-var ErrNotHidden = errors.New("not a hidden image, or unsupported version")
+var ErrNotHddn = errors.New("not a hddn image, or unsupported version")
 
 // Decode recovers the secret hidden in a PNG, following SPEC.md §10.
 func Decode(pngBytes, passphrase []byte) ([]byte, error) {
@@ -64,7 +64,7 @@ func Decode(pngBytes, passphrase []byte) ([]byte, error) {
 		return nil, err
 	}
 	if totalSlots < fixedRegionBits { // §10 step 2
-		return nil, fmt.Errorf("%w: image holds fewer than %d slots", ErrNotHidden, fixedRegionBits)
+		return nil, fmt.Errorf("%w: image holds fewer than %d slots", ErrNotHddn, fixedRegionBits)
 	}
 
 	// §4 — the fixed region, read sequentially from slots 0…255 with no key.
@@ -179,13 +179,13 @@ type header struct {
 // (§4.1, §4.2).
 func parseHeader(fixed []byte) (header, []byte, error) {
 	if !bytes.Equal(fixed[0:4], magic) {
-		return header{}, nil, fmt.Errorf("%w: bad magic %x", ErrNotHidden, fixed[0:4])
+		return header{}, nil, fmt.Errorf("%w: bad magic %x", ErrNotHddn, fixed[0:4])
 	}
 	if fixed[4] != 1 {
-		return header{}, nil, fmt.Errorf("%w: format version %d", ErrNotHidden, fixed[4])
+		return header{}, nil, fmt.Errorf("%w: format version %d", ErrNotHddn, fixed[4])
 	}
 	if fixed[5] != 1 {
-		return header{}, nil, fmt.Errorf("%w: kdf id %d", ErrNotHidden, fixed[5])
+		return header{}, nil, fmt.Errorf("%w: kdf id %d", ErrNotHddn, fixed[5])
 	}
 	h := header{
 		time:   binary.BigEndian.Uint32(fixed[6:10]),
@@ -194,7 +194,7 @@ func parseHeader(fixed []byte) (header, []byte, error) {
 		keyLen: uint32(fixed[15]),
 	}
 	if h.time < 1 || h.lanes < 1 || h.memory < 8*uint32(h.lanes) || h.keyLen < 16 {
-		return header{}, nil, fmt.Errorf("%w: kdf parameters out of range", ErrNotHidden)
+		return header{}, nil, fmt.Errorf("%w: kdf parameters out of range", ErrNotHddn)
 	}
 	return h, fixed[headerSize : headerSize+saltSize], nil
 }

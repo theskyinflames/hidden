@@ -54,14 +54,14 @@ func TestNewSiteRequiresEveryAllowlistedAsset(t *testing.T) {
 
 	dir := t.TempDir()
 	for _, name := range assetNames {
-		if name == "hidden.wasm" {
+		if name == "hddn.wasm" {
 			continue // the build output `make wasm` produces
 		}
 		writeFile(t, dir, name, "body")
 	}
 
 	_, err := newSite(dir, false)
-	require.ErrorContains(t, err, "hidden.wasm",
+	require.ErrorContains(t, err, "hddn.wasm",
 		"a missing build output must fail loudly, not serve a half-working site")
 }
 
@@ -86,7 +86,7 @@ func TestSiteServesWasmWithItsOwnContentType(t *testing.T) {
 	// application/wasm comes from Go's builtin MIME table rather than
 	// /etc/mime.types, which is what makes it resolve inside a distroless image
 	// that has no such file.
-	rec := get(t, newTestSite(t, false, nil), "/hidden.wasm", nil)
+	rec := get(t, newTestSite(t, false, nil), "/hddn.wasm", nil)
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, "application/wasm", rec.Header().Get("Content-Type"))
 }
@@ -123,8 +123,8 @@ func TestSiteNegotiatesContentEncoding(t *testing.T) {
 	t.Parallel()
 
 	s := newTestSite(t, false, map[string]string{
-		"hidden.wasm.br": "brotli bytes",
-		"hidden.wasm.gz": "gzip bytes",
+		"hddn.wasm.br": "brotli bytes",
+		"hddn.wasm.gz": "gzip bytes",
 	})
 
 	testCases := []struct {
@@ -133,12 +133,12 @@ func TestSiteNegotiatesContentEncoding(t *testing.T) {
 		wantEncoding   string
 		wantBody       string
 	}{
-		{"no header at all", "", "", "body of hidden.wasm"},
+		{"no header at all", "", "", "body of hddn.wasm"},
 		{"brotli preferred over gzip", "gzip, br", "br", "brotli bytes"},
 		{"gzip when brotli is not offered", "gzip", "gzip", "gzip bytes"},
-		{"identity when neither is offered", "deflate", "", "body of hidden.wasm"},
+		{"identity when neither is offered", "deflate", "", "body of hddn.wasm"},
 		{"brotli refused with q=0 falls back to gzip", "br;q=0, gzip", "gzip", "gzip bytes"},
-		{"both refused falls back to identity", "br;q=0, gzip;q=0", "", "body of hidden.wasm"},
+		{"both refused falls back to identity", "br;q=0, gzip;q=0", "", "body of hddn.wasm"},
 		{"wildcard takes brotli", "*", "br", "brotli bytes"},
 		{"explicit beats wildcard", "*, br;q=0", "gzip", "gzip bytes"},
 	}
@@ -150,7 +150,7 @@ func TestSiteNegotiatesContentEncoding(t *testing.T) {
 			if tc.acceptEncoding != "" {
 				header.Set("Accept-Encoding", tc.acceptEncoding)
 			}
-			rec := get(t, s, "/hidden.wasm", header)
+			rec := get(t, s, "/hddn.wasm", header)
 
 			require.Equal(t, http.StatusOK, rec.Code)
 			require.Equal(t, tc.wantBody, rec.Body.String())
@@ -179,16 +179,16 @@ func TestSiteServesIdentityWhenNothingIsPrecompressed(t *testing.T) {
 func TestSiteConditionalRequestRevalidates(t *testing.T) {
 	t.Parallel()
 
-	s := newTestSite(t, false, map[string]string{"hidden.wasm.br": "brotli bytes"})
+	s := newTestSite(t, false, map[string]string{"hddn.wasm.br": "brotli bytes"})
 
-	first := get(t, s, "/hidden.wasm", http.Header{"Accept-Encoding": {"br"}})
+	first := get(t, s, "/hddn.wasm", http.Header{"Accept-Encoding": {"br"}})
 	require.Equal(t, http.StatusOK, first.Code)
 	require.Equal(t, "no-cache", first.Header().Get("Cache-Control"))
 
 	etag := first.Header().Get("Etag")
 	require.NotEmpty(t, etag)
 
-	second := get(t, s, "/hidden.wasm", http.Header{
+	second := get(t, s, "/hddn.wasm", http.Header{
 		"Accept-Encoding": {"br"},
 		"If-None-Match":   {etag},
 	})
@@ -199,10 +199,10 @@ func TestSiteConditionalRequestRevalidates(t *testing.T) {
 func TestSiteEncodingsHaveDistinctEntityTags(t *testing.T) {
 	t.Parallel()
 
-	s := newTestSite(t, false, map[string]string{"hidden.wasm.br": "brotli bytes"})
+	s := newTestSite(t, false, map[string]string{"hddn.wasm.br": "brotli bytes"})
 
-	identity := get(t, s, "/hidden.wasm", nil).Header().Get("Etag")
-	brotli := get(t, s, "/hidden.wasm", http.Header{"Accept-Encoding": {"br"}}).Header().Get("Etag")
+	identity := get(t, s, "/hddn.wasm", nil).Header().Get("Etag")
+	brotli := get(t, s, "/hddn.wasm", http.Header{"Accept-Encoding": {"br"}}).Header().Get("Etag")
 
 	require.NotEmpty(t, identity)
 	require.NotEqual(t, identity, brotli,
@@ -223,7 +223,7 @@ func TestSiteSecurityHeaders(t *testing.T) {
 	s := newTestSite(t, false, nil)
 
 	// Every response carries them, not just the ones that succeed.
-	for _, path := range []string{"/", "/hidden.wasm", "/healthz", "/nope.js"} {
+	for _, path := range []string{"/", "/hddn.wasm", "/healthz", "/nope.js"} {
 		t.Run(path, func(t *testing.T) {
 			rec := get(t, s, path, nil)
 			for header, value := range want {
@@ -237,7 +237,7 @@ func TestSiteContentSecurityPolicyCoversWasmAndWorkers(t *testing.T) {
 	t.Parallel()
 
 	// Both are load-bearing: without 'wasm-unsafe-eval' the browser refuses to
-	// compile the module, and without worker-src hidden.worker.js never starts.
+	// compile the module, and without worker-src hddn.worker.js never starts.
 	// Either omission breaks the app in a browser and nowhere else.
 	require.Contains(t, contentSecurityPolicy, "'wasm-unsafe-eval'")
 	require.Contains(t, contentSecurityPolicy, "worker-src 'self'")

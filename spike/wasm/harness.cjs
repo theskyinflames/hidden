@@ -20,7 +20,7 @@ eval(fs.readFileSync(path.join(__dirname, "wasm_exec.js"), "utf8"));
   go.run(instance); // do not await: main blocks on select{} to stay callable
 
   // Wait until the exported functions are registered.
-  while (!globalThis.hiddenHide) {
+  while (!globalThis.hddnHide) {
     await new Promise((r) => setTimeout(r, 10));
   }
 
@@ -36,7 +36,7 @@ eval(fs.readFileSync(path.join(__dirname, "wasm_exec.js"), "utf8"));
   console.log(`wasm mem (idle):    ${memMB().toFixed(0)} MiB`);
 
   let t = Date.now();
-  const h = globalThis.hiddenHide(cover, secret, seed);
+  const h = globalThis.hddnHide(cover, secret, seed);
   const hideWall = Date.now() - t;
   if (!h.ok) throw new Error("hide failed: " + h.error);
   console.log(`hide wall-clock:    ${hideWall} ms  (Argon2 derive ${h.deriveMs} ms)`);
@@ -44,7 +44,7 @@ eval(fs.readFileSync(path.join(__dirname, "wasm_exec.js"), "utf8"));
   console.log(`wasm mem (peak):    ${memMB().toFixed(0)} MiB`);
 
   t = Date.now();
-  const rev = globalThis.hiddenReveal(h.data, seed);
+  const rev = globalThis.hddnReveal(h.data, seed);
   const revWall = Date.now() - t;
   if (!rev.ok) throw new Error("reveal failed: " + rev.error);
   const got = new TextDecoder().decode(rev.data);
@@ -52,7 +52,7 @@ eval(fs.readFileSync(path.join(__dirname, "wasm_exec.js"), "utf8"));
   console.log(`round-trip ok:      ${got === "spike wallet seed phrase"}`);
 
   // Negative check: wrong seed must fail with the unified error (no oracle).
-  const wrong = globalThis.hiddenReveal(h.data, new TextEncoder().encode("nope"));
+  const wrong = globalThis.hddnReveal(h.data, new TextEncoder().encode("nope"));
   console.log(`wrong-seed rejected: ${!wrong.ok}  (${wrong.error || ""})`);
 
   process.exit(0);

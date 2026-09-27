@@ -21,7 +21,7 @@ import (
 // deliberate act: web/README.md and web/smoke.html live alongside the real
 // assets and must never be served.
 //
-// Every name here must exist at startup, so a missing build output (hidden.wasm
+// Every name here must exist at startup, so a missing build output (hddn.wasm
 // and wasm_exec.js are produced by `make wasm`, spec.html and about.html by `make docs`, none
 // of them committed) fails loudly instead of producing a site that half works.
 var assetNames = []string{
@@ -31,15 +31,15 @@ var assetNames = []string{
 	"styles.css",
 	"app.js",
 	"i18n.js",
-	"hidden.js",
-	"hidden.worker.js",
-	"hidden.wasm",
+	"hddn.js",
+	"hddn.worker.js",
+	"hddn.wasm",
 	"wasm_exec.js",
 }
 
 // contentSecurityPolicy is the reason this program exists rather than a static
 // host: 'wasm-unsafe-eval' is required or the browser refuses to compile the
-// module, worker-src is required or hidden.worker.js never starts, and
+// module, worker-src is required or hddn.worker.js never starts, and
 // frame-ancestors cannot be delivered by a <meta> tag at all.
 const contentSecurityPolicy = "default-src 'self'; " +
 	"script-src 'self' 'wasm-unsafe-eval'; " +
@@ -181,8 +181,8 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Vary", "Accept-Encoding")
 	w.Header().Set("Content-Type", a.contentType)
 	w.Header().Set("Etag", rep.etag)
-	// The assets are not fingerprinted (hidden.worker.js hardcodes
-	// "./hidden.wasm"), so revalidate rather than cache blind. A repeat visitor
+	// The assets are not fingerprinted (hddn.worker.js hardcodes
+	// "./hddn.wasm"), so revalidate rather than cache blind. A repeat visitor
 	// pays one conditional request and gets a 304 on the 4 MB module.
 	w.Header().Set("Cache-Control", "no-cache")
 	if rep.encoding != "" {

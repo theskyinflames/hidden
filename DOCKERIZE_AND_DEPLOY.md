@@ -25,16 +25,16 @@ locally, and the header policy has exactly one definition feeding both.
 
 ```
 repo @ main                            no build outputs committed;
-    │                                  web/hidden.wasm stays gitignored
+    │                                  web/hddn.wasm stays gitignored
     ├───────────────────────────┬───────────────────────────────────
     │  make dist                │  docker build
     ▼                           ▼
 make wasm                   build stage · golang:1.26-bookworm
-  GOOS=js GOARCH=wasm           ├ GOOS=js GOARCH=wasm  → web/hidden.wasm
+  GOOS=js GOARCH=wasm           ├ GOOS=js GOARCH=wasm  → web/hddn.wasm
   cp $GOROOT/lib/wasm/…         ├ cp $GOROOT/lib/wasm/… → wasm_exec.js
-    │                           ├ CGO_ENABLED=0        → /out/hidden-web
+    │                           ├ CGO_ENABLED=0        → /out/hddn-web
     ▼                           └ brotli -q 11/gzip -9 → *.br *.gz
-hidden-web -dist                │  COPY — binary + 10 allowlisted assets
+hddn-web -dist                  │  COPY — binary + 10 allowlisted assets
   10 allowlisted assets         ▼
   _headers  ← generated     runtime image · distroless/static:nonroot
     │         from the same     no shell · no toolchain · uid 65532
@@ -53,13 +53,13 @@ browser tab
 
 Everything security-critical happens below the boundary, and this is why the
 choice of host is a cost decision rather than a security one. Whatever serves
-the bytes is a byte pipe: it can serve a bad `hidden.wasm`, but it cannot read
+the bytes is a byte pipe: it can serve a bad `hddn.wasm`, but it cannot read
 a passphrase, because it never receives one. The one thing either path can do
 is serve a modified module — which is what makes publishing the module's build
 hash worth more than it was before, on a host whose build step nobody outside
 the project can inspect.
 
-**`cmd/hidden-web` must not import `internal/lib` or `internal/app`.** It is a
+**`cmd/hddn-web` must not import `internal/lib` or `internal/app`.** It is a
 file server on the standard library alone. That keeps the small-dependency
 claim in [README.md](README.md) true, and it draws a sharp line for anyone
 reviewing the deployment: compromising the running container cannot weaken the
@@ -72,7 +72,7 @@ before.
 
 | | |
 |---|---|
-| Server | `cmd/hidden-web`, standard library only |
+| Server | `cmd/hddn-web`, standard library only |
 | Assets | served from a directory copied into the image, not embedded |
 | Base image | `gcr.io/distroless/static-debian12:nonroot` |
 | Deploy target | A static host (Cloudflare Pages), fed by `make dist` |
@@ -133,15 +133,15 @@ therefore ~127 KB above what CI ships; every other row is toolchain-independent.
 
 | Asset | Raw | Brotli q11 |
 |---|---:|---:|
-| `hidden.wasm` | 3,966,146 | 836,599 |
+| `hddn.wasm` | 3,966,146 | 836,599 |
 | `spec.html` | 21,438 | 6,372 |
 | `app.js` | 20,033 | 5,636 |
 | `i18n.js` | 19,546 | 5,397 |
 | `wasm_exec.js` | 16,992 | 3,753 |
 | `index.html` | 10,241 | 2,265 |
 | `styles.css` | 8,581 | 2,232 |
-| `hidden.js` | 3,491 | 1,291 |
-| `hidden.worker.js` | 2,715 | 1,075 |
+| `hddn.js` | 3,491 | 1,291 |
+| `hddn.worker.js` | 2,715 | 1,075 |
 | `about.html` | 957 | 421 |
 | **Total** | **4,070,140** | **865,041** |
 
@@ -155,8 +155,8 @@ cannot read it.
 
 ### Caching
 
-The assets are not fingerprinted — `hidden.worker.js` hardcodes
-`fetch("./hidden.wasm")`, so renaming files means rewriting references. Not
+The assets are not fingerprinted — `hddn.worker.js` hardcodes
+`fetch("./hddn.wasm")`, so renaming files means rewriting references. Not
 worth it. Use a strong `ETag` (the content hash, computed once at startup) with
 `Cache-Control: no-cache`. Repeat visitors then pay one conditional request and
 get a 304 on the 4 MB module — correct immediately, and never serves a stale
@@ -174,7 +174,7 @@ WASM after a deploy.
 
 ## The static path
 
-`make dist` runs `cmd/hidden-web -dist`, which loads the site exactly as the
+`make dist` runs `cmd/hddn-web -dist`, which loads the site exactly as the
 server does and then writes it to a directory instead of to a response:
 
 ```
@@ -187,7 +187,7 @@ make dist                    →  dist/
 Three properties are worth stating, because each is a failure this avoids:
 
 - **The allowlist is not copied.** `-dist` writes `assetNames` from
-  [`site.go`](cmd/hidden-web/site.go), the same list `newSite` refuses to start
+  [`site.go`](cmd/hddn-web/site.go), the same list `newSite` refuses to start
   without and the same list the `Dockerfile` copies. `web/README.md` and
   `web/smoke.html` cannot reach a host that would serve them, and a missing
   build output fails the build rather than publishing a site that half works.
@@ -233,13 +233,13 @@ has neither, nor a shell, nor a package manager. Three details carry weight:
 - **The published assets are copied by allowlist**, not by copying `web/` and
   deleting afterwards. `web/README.md` and `web/smoke.html` live in that
   directory, and an allowlist fails safe where a deletion does not. The list is
-  the same one `cmd/hidden-web` refuses to start without, and a unit test holds
+  the same one `cmd/hddn-web` refuses to start without, and a unit test holds
   the two together.
 - **`set -eu` in that step**, because the commands are chained with `;` and
   Docker only checks the exit status of the last one — without it a failed copy
   would produce a half-populated site and a green build.
 
-A `.dockerignore` covering `.git`, `bin/`, `web/hidden.wasm`,
+A `.dockerignore` covering `.git`, `bin/`, `web/hddn.wasm`,
 `web/wasm_exec.js` and `web/smoke.html` keeps the build context small and stops
 a stale local build output shadowing the one the stage just produced.
 
@@ -270,7 +270,7 @@ make dist DIST=out    # or into any other directory
 
 `make serve` serves the real site with the real headers; `make dist` writes
 what a static host would publish. The two agree by construction, and
-`hidden-web -dir dist` serves the assembled output as a check that it is
+`hddn-web -dir dist` serves the assembled output as a check that it is
 complete.
 
 For the image itself, install `podman` — rootless by default, no daemon, and
@@ -446,16 +446,16 @@ taken, so `PROJECT: hidden` in the workflow serves
 
 - **Embedding the assets into the binary.** A `//go:embed` behind a build tag
   would make the image a single file on `scratch`. Left out deliberately: the
-  embed target cannot compile in a fresh clone, because `web/hidden.wasm` is
+  embed target cannot compile in a fresh clone, because `web/hddn.wasm` is
   gitignored, so a plain `go build ./...` would break for anyone cloning the
   repo. A build tag keeps that working — but it is a refinement, not a starting
   point.
-- **An image for the CLI.** `cmd/hidden` reads a passphrase from an interactive
+- **An image for the CLI.** `cmd/hddn` reads a passphrase from an interactive
   terminal, so a container adds friction rather than removing it: a user would
   need `-it` and a volume mount just to reach their own files. Ship the CLI as
   tagged binaries instead and let the image be the website alone.
 - **Fingerprinted asset filenames.** Would allow immutable caching, but
-  `hidden.worker.js` hardcodes `./hidden.wasm` and the loader path is fixed.
+  `hddn.worker.js` hardcodes `./hddn.wasm` and the loader path is fixed.
   ETag revalidation gets most of the benefit for none of the rewriting.
 
 ## Details that will bite
@@ -475,8 +475,8 @@ taken, so `PROJECT: hidden` in the workflow serves
   loader and the module must come from the same toolchain — which the
   Dockerfile guarantees by doing both in one stage. Pin the builder image by
   digest and use the same version in CI so all three agree.
-- **No CORS configuration needed.** `hidden.worker.js` uses
-  `importScripts("./wasm_exec.js")` and `fetch("./hidden.wasm")` — both
+- **No CORS configuration needed.** `hddn.worker.js` uses
+  `importScripts("./wasm_exec.js")` and `fetch("./hddn.wasm")` — both
   same-origin relative. `worker-src 'self'` and `connect-src 'self'` cover it.
 - **HSTS behind a TLS-terminating proxy.** Cloud Run terminates TLS and
   forwards plain HTTP with `X-Forwarded-Proto`. The server never sees HTTPS, so
@@ -491,9 +491,9 @@ account and cost nothing.
 
 ### 1 — The server
 
-Landed in `cmd/hidden-web` (#38), standard library only.
+Landed in `cmd/hddn-web` (#38), standard library only.
 
-- [x] `cmd/hidden-web`: port resolution (`-port` › `$PORT` › `8080`), bound to
+- [x] `cmd/hddn-web`: port resolution (`-port` › `$PORT` › `8080`), bound to
       `0.0.0.0`, with the resolved source logged and an out-of-range value
       rejected at startup. *(A flag value of zero means unset rather than
       "ephemeral port", which would leave the container reachable on an address
@@ -542,7 +542,7 @@ Done. Built and run with podman 6.1.1, rootless.
       `podman run` are drop-in for the Docker commands.
 - [x] `Dockerfile` per the section above, with both base images pinned by
       digest after the first pull.
-- [x] `.dockerignore` — `.git`, `bin/`, `web/hidden.wasm`, `web/wasm_exec.js`,
+- [x] `.dockerignore` — `.git`, `bin/`, `web/hddn.wasm`, `web/wasm_exec.js`,
       `web/smoke.html`, plus `.claude` and `spike/wasm/app.wasm`.
 - [x] `make image`, `make image-run` and `make image-run-flag` targets. *(The
       last exists so the `-port` path is as mechanical to check as the `PORT`
@@ -562,7 +562,7 @@ Done. Built and run with podman 6.1.1, rootless.
       server 404s both paths.)*
 
 A unit test guards the one piece of this that can rot silently: the
-Dockerfile's `ASSETS` list and `assetNames` in `cmd/hidden-web/site.go` must
+Dockerfile's `ASSETS` list and `assetNames` in `cmd/hddn-web/site.go` must
 name the same files, or the image ships a set the server refuses to start on.
 
 ### 3 — Verify the headers before anything is public
@@ -576,7 +576,7 @@ proved in one pass.
 - [x] `curl -sI localhost:9000/` — all six headers from the table present, and
       `Strict-Transport-Security` correctly absent with the flag off. They are
       on the 404 and the 405 too; the 405 also carries `Allow: GET, HEAD`.
-- [x] `curl -sH 'Accept-Encoding: br' -o /dev/null -w '%{size_download} %{content_type}\n' localhost:9000/hidden.wasm`
+- [x] `curl -sH 'Accept-Encoding: br' -o /dev/null -w '%{size_download} %{content_type}\n' localhost:9000/hddn.wasm`
       → `812775 application/wasm`. Gzip gives 1077300, no `Accept-Encoding`
       gives the raw 3839333, and every one of them keeps `application/wasm`
       and `Vary: Accept-Encoding`. The brotli representation carries its own
@@ -590,7 +590,7 @@ proved in one pass.
 
 ### 4 — The static build
 
-- [x] `make dist` — `cmd/hidden-web -dist` writes the allowlisted assets and a
+- [x] `make dist` — `cmd/hddn-web -dist` writes the allowlisted assets and a
       generated `_headers` file, with tests asserting that the file matches
       what the server actually sends and that nothing outside the allowlist is
       published.
@@ -668,7 +668,7 @@ that URL on 2026-09-20, after the deploy job went green.
       `Strict-Transport-Security` is present here and correctly absent
       locally: the flag is off in development and the host terminates TLS in
       production, which is the split *Details that will bite* predicted.
-- [x] Confirm the host compresses `hidden.wasm`. It does, with brotli — but at
+- [x] Confirm the host compresses `hddn.wasm`. It does, with brotli — but at
       its own quality, not q11:
 
       | | Bytes | vs. brotli-11 |
@@ -703,8 +703,8 @@ that URL on 2026-09-20, after the deploy job went green.
       too: it was a server endpoint and the static deploy has no server, which
       is expected rather than a regression. `/index.html` 308-redirects to
       `/`, the host normalising its own canonical path.
-- [x] Round-trip a CLI-produced PNG through the deployed artifacts. `hidden
-      hide` wrote a stego PNG locally; `hidden.wasm` and `wasm_exec.js`
+- [x] Round-trip a CLI-produced PNG through the deployed artifacts. `hddn
+      hide` wrote a stego PNG locally; `hddn.wasm` and `wasm_exec.js`
       downloaded from the live site revealed it under Node, recovering the
       plaintext byte-for-byte (including a non-ASCII character), and rejecting
       a one-character-short passphrase as `WRONG_SEED`. Argon2id derivation
