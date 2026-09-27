@@ -95,7 +95,7 @@ jobs:
           go-version-file: go.mod
           check-latest: false
 
-      # Writes the 8 allowlisted assets, the generated _headers, and the
+      # Writes the 10 allowlisted assets, the generated _headers, and the
       # 404.html without which Pages answers every unmatched path with
       # index.html and a 200.
       - name: Assemble the site

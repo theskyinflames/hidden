@@ -3,9 +3,9 @@
 Plan for compiling the `hide`/`reveal` use cases to WebAssembly so they run
 **entirely in the user's browser**. The adapter (`cmd/hddn-wasm`) and the Web
 Worker harness (`web/`, the Promise-returning `hddn.*` API) now exist,
-implementing the frozen [WASM_API.md](WASM_API.md) contract; what remains is an
-automated in-browser round-trip smoke test and the deferred mobile-params
-decision (see the to-do below). Ready to hand to Step 2 ([UI.md](UI.md)).
+implementing the frozen [WASM_API.md](WASM_API.md) contract, and the UI built
+on it ([UI.md](UI.md)) is live. What remains is an automated in-browser
+round-trip smoke test and on-device mobile measurements (see the to-do below).
 
 ## What this step means
 
@@ -61,12 +61,14 @@ green. If a change would break the CLI, it's the wrong change.
 
 ## The JS API contract (frozen)
 
-The WASM module exposes exactly two functions. Everything the UI touches is
-`Uint8Array`; the UI never sees crypto.
+The WASM module exposes two operations, plus a capacity query added later
+without changing either. Everything the UI touches is `Uint8Array`; the UI
+never sees crypto.
 
 ```
 hddn.hide(image: Uint8Array, secret: Uint8Array, seed: Uint8Array, opts?) -> Promise<HideResult>
 hddn.reveal(image: Uint8Array, seed: Uint8Array) -> Promise<RevealResult>
+hddn.capacity(image: Uint8Array, opts?) -> Promise<{ maxBytes }>
 ```
 
 - `opts` may carry `maxDimension` (downscale before hiding) and the Argon2
@@ -161,14 +163,20 @@ Not expected to be blockers, but measured numbers should precede the UI.
       *(adapter wipes the secret & seed it copies in; the reveal plaintext must
       cross back to JS, so it can't be pre-wiped — residual limits in
       [WASM_API.md](WASM_API.md).)*
-- [~] Build/release tooling: reproducible WASM build target in the Makefile
-      (`make wasm`) — done; binary hosting/compression (gzip/brotli) + caching
-      still to decide.
+- [x] Build/release tooling: reproducible WASM build target in the Makefile
+      (`make wasm`, with the same `RELEASE_FLAGS` as the image). Hosting,
+      compression and caching are decided in
+      [DOCKERIZE_AND_DEPLOY.md](DOCKERIZE_AND_DEPLOY.md): static files on
+      Cloudflare Pages (edge brotli), brotli-11/gzip siblings in the container
+      image, and strong `ETag` + `Cache-Control: no-cache` revalidation.
 - [~] Smoke test hide/reveal round-trip in-browser against the same vectors the
       Go tests use. *(JS-independent core unit-tested on the host; a browser
       smoke page (`web/smoke.html`, gitignored) drives a real hide→reveal +
       wrong-seed/garbage checks through the worker — run it via
-      `make wasm && python3 -m http.server 8000 --directory web`. Automated
-      headless run still pending — no JS runtime on the dev box.)*
-- [ ] Keep `cmd/hddn` working: its tests stay green and any `internal/app` /
+      `make wasm && python3 -m http.server 8000 --directory web` — not
+      `make serve`, which 404s it because it is outside the served allowlist.
+      Automated headless run still pending.)*
+- [x] Keep `cmd/hddn` working: its tests stay green and any `internal/app` /
       `internal/lib` change made for WASM remains backward-compatible for the CLI.
+      *(A standing rule rather than a one-off task; CI runs the full suite,
+      including the CLI's tests, on every PR.)*

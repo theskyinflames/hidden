@@ -61,5 +61,7 @@ Mobile numbers: **not yet measured** — needs a real device via `index.html`
   - Consider a **web-specific Argon2 params** default tuned to a memory/time
     budget that's tolerable on mobile. The versioned header persists per-image
     params (H2/H4), so a different web default still decodes everywhere.
+    *(Since decided: the browser defaults to 128 MiB / time 6 — see
+    [WASM.md](../../WASM.md).)*
 - Peak memory ~263 MiB ≈ the 256 MiB Argon2 buffer; it's the dominant cost and
   the tightest mobile constraint.

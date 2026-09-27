@@ -14,7 +14,7 @@ hddn.js            main-thread wrapper: worker mgmt + id correlation
   │  postMessage ⇄ (this file's protocol)
   ▼
 hddn.worker.js     owns the wasm instance; runs Argon2 here, not on the UI thread
-  │  self.hddnHide / self.hddnReveal      (sync raw exports)
+  │  self.hddnHide / hddnReveal / hddnCapacity   (sync raw exports)
   ▼
 hddn.wasm          cmd/hddn-wasm  →  internal/app  →  internal/lib
 ```
@@ -25,26 +25,31 @@ hddn.wasm          cmd/hddn-wasm  →  internal/app  →  internal/lib
 | --- | --- | --- |
 | `index.html` / `styles.css` / `app.js` | yes | the UI (Step 2, [UI.md](../UI.md)) — imports `hddn.js` and `i18n.js` |
 | `i18n.js` | yes | bundled en/ca/es dictionaries + `t()`; no runtime fetch |
-| `hddn.js` | yes | main-thread API (`hide` / `reveal` / `ready`) |
+| `hddn.js` | yes | main-thread API (`hide` / `reveal` / `capacity` / `ready`) |
 | `hddn.worker.js` | yes | the Web Worker; loads and drives the wasm |
 | `hddn.wasm` | no (built) | `make wasm` → `GOOS=js GOARCH=wasm` build of `cmd/hddn-wasm` |
 | `wasm_exec.js` | no (built) | copied by `make wasm` from this Go toolchain's `$GOROOT/lib/wasm/` |
+| `spec.html` / `about.html` | no (built) | `make docs` → `SPEC.md` / `ABOUT.md` rendered by `cmd/specgen`; fetched by the Spec / About tabs |
 | `smoke.html` | no (throwaway) | headless harness smoke page (gitignored) |
 
-`hddn.wasm` and `wasm_exec.js` are build outputs (gitignored) so the committed
-JS never drifts from the Go module or the toolchain. Regenerate both with:
+`hddn.wasm`, `wasm_exec.js`, `spec.html` and `about.html` are build outputs
+(gitignored) so the committed files never drift from the Go module, the
+toolchain or the markdown. Regenerate them with:
 
 ```sh
-make wasm
+make wasm docs
 ```
 
 ## Build & serve
 
 ```sh
-make wasm                 # produces web/hddn.wasm and web/wasm_exec.js
-python3 -m http.server 8000 --directory web
+make serve                # make wasm + make docs, then serve web/ via cmd/hddn-web
 # open http://localhost:8000/  → the Hide / Reveal UI (index.html)
 ```
+
+`make serve` sends the same security headers (CSP included) as production, so a
+policy problem shows up locally. Any static file server works for a quick look,
+but without those headers.
 
 `wasm_exec.js` must come from the **same toolchain** that built `hddn.wasm` —
 `make wasm` copies the matching one, so don't hand-swap it.

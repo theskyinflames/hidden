@@ -80,7 +80,7 @@ before.
 | Container | Kept for local development, portability and as a build artifact |
 | Port | `-port` flag › `$PORT` env › `8080` |
 | Registry | GHCR for the public image; Artifact Registry only if the container is ever deployed |
-| CI auth | Workload Identity Federation, no long-lived key |
+| CI auth | Cloudflare API token scoped to *Pages: Edit* for the static deploy; Workload Identity Federation, no long-lived key, if the container is ever deployed |
 
 ## The server
 
@@ -128,7 +128,7 @@ image's, because only the Dockerfile passed `-trimpath -ldflags="-s -w"`; both
 paths now share `RELEASE_FLAGS` from the [`Makefile`](Makefile), so a `dist`
 module and an image module differ only by the Go toolchain that built them —
 the Dockerfile pins golang:1.26, and a newer local toolchain will not match
-these to the byte. The module row above came from a go1.27 build and is
+these to the byte. The module row below came from a go1.27 build and is
 therefore ~127 KB above what CI ships; every other row is toolchain-independent.
 
 | Asset | Raw | Brotli q11 |
@@ -148,7 +148,9 @@ therefore ~127 KB above what CI ships; every other row is toolchain-independent.
 A cold visitor pays **865 KB** instead of 4.07 MB — a 4.7× reduction, and the
 WASM module is 97% of it. The two document fragments add 7 KB compressed
 between them, and only for visitors who open those tabs: app.js fetches each on
-first use rather than inlining it into the page everyone loads. Two rules the negotiation must follow: derive
+first use rather than inlining it into the page everyone loads.
+
+Two rules the negotiation must follow: derive
 `Content-Type` from the *original* extension, not from `.br`, and always send
 `Vary: Accept-Encoding` or a cache will hand a brotli body to a client that
 cannot read it.
@@ -165,7 +167,7 @@ WASM after a deploy.
 ### Also on the server
 
 - `/healthz` → 200. Container runtimes want a liveness target that is not the app.
-- Serve only the 8-file allowlist; 404 everything else. No directory listings,
+- Serve only the 10-file allowlist; 404 everything else. No directory listings,
   no path traversal surface.
 - Explicit `ReadHeaderTimeout` and read/write timeouts. Go's zero-value
   `http.Server` has none, and an exposed listener with no timeouts is a
@@ -262,7 +264,7 @@ a stale local build output shadowing the one the stage just produced.
 Day to day you do not need a container at all:
 
 ```sh
-make serve            # builds the WASM module, then serves web/ on :8000
+make serve            # builds the WASM module and doc tabs, then serves web/ on :8000
 make serve PORT=9000  # or on any other port
 make dist             # assembles the deployable static site in dist/
 make dist DIST=out    # or into any other directory
@@ -498,7 +500,8 @@ Landed in `cmd/hddn-web` (#38), standard library only.
       rejected at startup. *(A flag value of zero means unset rather than
       "ephemeral port", which would leave the container reachable on an address
       nobody can predict.)*
-- [x] Serve an 8-file allowlist from `-dir`; 404 everything else, no directory
+- [x] Serve a fixed allowlist from `-dir` (8 files at the time; 10 since the
+      Spec and About tabs added `spec.html` and `about.html`); 404 everything else, no directory
       listing. *(Assets are read into memory at startup, so a request either
       names an allowlisted asset or gets a 404 — there is no filesystem lookup
       for a request-supplied path, and so no traversal surface.)*
@@ -543,7 +546,7 @@ Done. Built and run with podman 6.1.1, rootless.
 - [x] `Dockerfile` per the section above, with both base images pinned by
       digest after the first pull.
 - [x] `.dockerignore` — `.git`, `bin/`, `web/hddn.wasm`, `web/wasm_exec.js`,
-      `web/smoke.html`, plus `.claude` and `spike/wasm/app.wasm`.
+      `web/smoke.html`, plus `.claude`, `spike/wasm/app.wasm` and `*.test`.
 - [x] `make image`, `make image-run` and `make image-run-flag` targets. *(The
       last exists so the `-port` path is as mechanical to check as the `PORT`
       one; `CONTAINER=docker` overrides the tool.)*
@@ -557,8 +560,8 @@ Done. Built and run with podman 6.1.1, rootless.
 - [x] Confirm the image has no shell, and that `web/README.md` and
       `web/smoke.html` did not travel. *(`podman export | tar -t` over the
       whole filesystem: no `sh`, `bash`, `dash`, `busybox`, perl or python
-      anywhere, and `/web` holds exactly 24 files — the 8 assets with their
-      `.br` and `.gz` siblings. Neither excluded file is in the image, and the
+      anywhere, and `/web` held exactly 24 files — the 8 assets of the time with
+      their `.br` and `.gz` siblings; 30 today, with the two document tabs. Neither excluded file is in the image, and the
       server 404s both paths.)*
 
 A unit test guards the one piece of this that can rot silently: the
@@ -661,7 +664,10 @@ that URL on 2026-09-20, after the deploy job went green.
       named `hidden`; the `-7g0` in the hostname is a suffix Cloudflare added
       because `hidden.pages.dev` was taken, and mistaking one for the other is
       what the *two repository secrets* section above now warns about.
-- [ ] Custom domain and TLS certificate, if one was decided on.
+- [ ] Custom domain and TLS certificate. **`hddn.dev` is registered**;
+      attaching it to the Pages project (Cloudflare nameservers, then
+      *Custom domains* on the `hidden` project) is still to do. `.dev` is on
+      the HSTS preload list, so it serves HTTPS-only from the first request.
 - [x] Re-run the step 3 header checks against the live URL. All six headers
       arrive intact on `/`, and on a 404 as well — so the `_headers` file
       parsed and the CDN in front neither stripped nor rewrote anything.
@@ -723,9 +729,10 @@ Not blocked by the container, but blocked by nothing else either.
 - [ ] Mobile testing against the deployed site on a real mid or low-end phone —
       the open item in [UI.md](UI.md), and the browser default is a 128 MiB
       Argon2 allocation.
-- [ ] An "unaudited" caveat in the app footer, in all three locales
+- [x] An "unaudited" caveat in the app footer, in all three locales
       (`web/i18n.js`). The disclaimer in [README.md](README.md) is not
-      somewhere visitors look.
+      somewhere visitors look. *(Shipped together with a "no warranty, use at
+      your own risk" notice in the footer and above the Hide button.)*
 - [ ] `SECURITY.md` with a disclosure address.
 - [ ] Favicon, meta description and social preview image.
 - [ ] Publish the WASM module's build hash. It matters more now, not less: it
