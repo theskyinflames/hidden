@@ -1,10 +1,10 @@
-// hidden.worker.js — the Web Worker that runs the WASM module off the UI thread.
+// hddn.worker.js — the Web Worker that runs the WASM module off the UI thread.
 //
 // Argon2id is ~7× slower in WASM than native (~1.3 s on desktop, more on mobile;
 // see spike/wasm/README.md) and blocks whatever thread it runs on. Running it
 // here keeps the UI thread responsive. This worker owns the wasm instance and
 // speaks the request/response protocol documented in web/README.md; the
-// Promise-returning API the UI imports lives in hidden.js.
+// Promise-returning API the UI imports lives in hddn.js.
 //
 // Classic (non-module) worker: wasm_exec.js is a global-installing script, so it
 // is pulled in with importScripts rather than an ES import.
@@ -22,17 +22,17 @@ async function boot() {
     // application/wasm MIME type; fall back to a buffered instantiate when the
     // server mislabels it (common on static hosts / file://-style setups).
     ({ instance } = await WebAssembly.instantiateStreaming(
-      fetch("./hidden.wasm"),
+      fetch("./hddn.wasm"),
       go.importObject,
     ));
   } catch {
-    const bytes = await (await fetch("./hidden.wasm")).arrayBuffer();
+    const bytes = await (await fetch("./hddn.wasm")).arrayBuffer();
     ({ instance } = await WebAssembly.instantiate(bytes, go.importObject));
   }
 
   // Do not await: main() blocks on select{} to keep the exports callable.
   go.run(instance);
-  while (!self.hiddenHide || !self.hiddenReveal) {
+  while (!self.hddnHide || !self.hddnReveal) {
     await new Promise((r) => setTimeout(r, 10));
   }
   self.postMessage({ type: "ready" });
@@ -54,11 +54,11 @@ self.onmessage = (ev) => {
   let res;
   try {
     if (op === "hide") {
-      res = self.hiddenHide(msg.image, msg.secret, msg.seed, msg.opts);
+      res = self.hddnHide(msg.image, msg.secret, msg.seed, msg.opts);
     } else if (op === "reveal") {
-      res = self.hiddenReveal(msg.image, msg.seed);
+      res = self.hddnReveal(msg.image, msg.seed);
     } else if (op === "capacity") {
-      res = self.hiddenCapacity(msg.image, msg.opts);
+      res = self.hddnCapacity(msg.image, msg.opts);
     } else {
       res = { ok: false, code: "INVALID_ARGS", message: "unknown op: " + op };
     }

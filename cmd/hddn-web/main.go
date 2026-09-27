@@ -1,5 +1,5 @@
-// Command hidden-web serves the browser app — the static assets in web/ and
-// the WebAssembly module built from cmd/hidden-wasm.
+// Command hddn-web serves the browser app — the static assets in web/ and
+// the WebAssembly module built from cmd/hddn-wasm.
 //
 // It deliberately imports neither internal/lib nor internal/app. All of the
 // cryptography runs in the visitor's browser, so this program never sees a
@@ -45,7 +45,7 @@ func main() {
 }
 
 func run(args []string) int {
-	fs := flag.NewFlagSet("hidden-web", flag.ContinueOnError)
+	fs := flag.NewFlagSet("hddn-web", flag.ContinueOnError)
 	var (
 		port = fs.Int("port", 0, "TCP port to listen on; overrides $PORT (default 8080)")
 		dir  = fs.String("dir", "web", "directory holding the published assets")
@@ -53,11 +53,11 @@ func run(args []string) int {
 		dist = fs.String("dist", "", "assemble the deployable static site in this directory and exit, instead of serving")
 	)
 	fs.Usage = func() {
-		_, _ = fmt.Fprintln(fs.Output(), `hidden-web serves the browser app as static files.
+		_, _ = fmt.Fprintln(fs.Output(), `hddn-web serves the browser app as static files.
 
 Usage:
-  hidden-web [-port N] [-dir path] [-hsts]
-  hidden-web [-dir path] -dist path
+  hddn-web [-port N] [-dir path] [-hsts]
+  hddn-web [-dir path] -dist path
 
 The port is taken from -port, then $PORT, then 8080. Do not set -hsts when
 serving plain HTTP: a browser that receives the header will refuse to talk

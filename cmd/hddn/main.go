@@ -1,4 +1,4 @@
-// Command hidden hides an encrypted secret inside a PNG image, and reveals
+// Command hddn hides an encrypted secret inside a PNG image, and reveals
 // it again, using a passphrase-derived key for both the encryption and the
 // pixel positions the secret is scattered across.
 package main
@@ -45,13 +45,13 @@ func run(args []string) int {
 }
 
 func printUsage() {
-	fmt.Fprintln(os.Stderr, `hidden hides an encrypted secret inside a PNG image.
+	fmt.Fprintln(os.Stderr, `hddn hides an encrypted secret inside a PNG image.
 
 Usage:
-  hidden hide    -in <image> -out <image.png> -text-file <path>
+  hddn hide    -in <image> -out <image.png> -text-file <path>
                  [-argon-memory MiB] [-argon-time N] [-argon-threads N]
                  [-max-dimension N] [-force]
-  hidden reveal  -in <image.png> [-out <path>] [-force]
+  hddn reveal  -in <image.png> [-out <path>] [-force]
 
 The secret comes from -text-file. The inline -text flag exists for quick
 testing only and requires -unsafe-text, since it leaks the secret into shell

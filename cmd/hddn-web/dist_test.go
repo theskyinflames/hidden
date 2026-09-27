@@ -208,12 +208,12 @@ func TestDistHeadersAlwaysCarryStrictTransportSecurity(t *testing.T) {
 func TestRunDistFailsOnAMissingAsset(t *testing.T) {
 	t.Parallel()
 
-	// hidden.wasm and wasm_exec.js are build outputs, not committed files.
+	// hddn.wasm and wasm_exec.js are build outputs, not committed files.
 	// Assembling a site without them must fail rather than publish a site that
 	// half works.
 	dir := t.TempDir()
 	for _, name := range assetNames {
-		if name == "hidden.wasm" {
+		if name == "hddn.wasm" {
 			continue
 		}
 		writeFile(t, dir, name, "body of "+name)

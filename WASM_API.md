@@ -1,8 +1,8 @@
-# Frozen JS API contract — `hidden` WASM module
+# Frozen JS API contract — `hddn` WASM module
 
 **Status: frozen (v1).** This is the authoritative interface between the browser
 UI ([UI.md](UI.md)) and the WASM module ([WASM.md](WASM.md)). The real adapter
-(`cmd/hidden-wasm`) implements it; the UI codes against it. Changing a signature,
+(`cmd/hddn-wasm`) implements it; the UI codes against it. Changing a signature,
 a result field, or an error `code` here is a breaking change and needs a version
 bump (`v2`), not an edit.
 
@@ -23,21 +23,21 @@ imports.
 
 ```
 UI code
-  │  hidden.hide(...) / hidden.reveal(...)   ← Promise-returning, main thread
+  │  hddn.hide(...) / hddn.reveal(...)   ← Promise-returning, main thread
   ▼
 JS wrapper  (postMessage ⇄ Web Worker)
-  │  hiddenHide(...) / hiddenReveal(...)      ← synchronous raw WASM export
+  │  hddnHide(...) / hddnReveal(...)      ← synchronous raw WASM export
   ▼
-cmd/hidden-wasm  (syscall/js)  →  app.HideHandler / app.RevealHandler  →  internal/lib
+cmd/hddn-wasm  (syscall/js)  →  app.HideHandler / app.RevealHandler  →  internal/lib
 ```
 
-- **Layer 1 — `hidden.*` (what the UI uses).** Async, Promise-returning. Defined
+- **Layer 1 — `hddn.*` (what the UI uses).** Async, Promise-returning. Defined
   below. This is the frozen surface.
-- **Layer 2 — `hiddenHide` / `hiddenReveal` (raw export, runs inside the
+- **Layer 2 — `hddnHide` / `hddnReveal` (raw export, runs inside the
   Worker).** Synchronous, returns the result object described below. UI code must
   not call these directly. The Worker↔main postMessage envelope is an
   implementation detail of the wrapper (defined with the Worker-harness to-do in
-  [WASM.md](WASM.md)), not part of this contract — only the `hidden.*` shape is
+  [WASM.md](WASM.md)), not part of this contract — only the `hddn.*` shape is
   frozen.
 
 The result and error **shapes are identical across both layers**; only sync-vs-
@@ -53,24 +53,24 @@ Everything the UI touches is `Uint8Array`. The UI never sees crypto, keys, salts
 headers, or nonces.
 
 ```ts
-hidden.hide(
+hddn.hide(
   image: Uint8Array,          // carrier PNG or JPEG bytes
   secret: Uint8Array,         // the secret to hide (e.g. UTF-8 text)
   seed: Uint8Array,           // the passphrase
   opts?: HideOpts,
 ): Promise<HideResult>
 
-hidden.reveal(
+hddn.reveal(
   image: Uint8Array,          // stego PNG bytes (PNG only — output is always PNG)
   seed: Uint8Array,           // the passphrase
 ): Promise<RevealResult>
 
-hidden.capacity(              // additive to v1 (new function, no existing signature changed)
+hddn.capacity(              // additive to v1 (new function, no existing signature changed)
   image: Uint8Array,          // carrier PNG or JPEG bytes
   opts?: { maxDimension?: number },
 ): Promise<{ maxBytes: number }>  // largest secret that hide can embed after downscaling
 
-hidden.ready: Promise<void>   // resolves once the WASM module is loaded & callable
+hddn.ready: Promise<void>   // resolves once the WASM module is loaded & callable
 ```
 
 ### `HideOpts` (all fields optional)
@@ -123,7 +123,7 @@ type RevealResult = {
 Both functions **reject** their Promise (Layer 2 returns `{ok: false, …}`) with:
 
 ```ts
-type HiddenError = {
+type HddnError = {
   ok: false
   code: ErrorCode
   message: string             // human-readable; for WRONG_SEED it is exactly
@@ -134,7 +134,7 @@ type HiddenError = {
 | `code` | Meaning | Maps to | Which call |
 | --- | --- | --- | --- |
 | `WRONG_SEED` | Wrong seed **or** tampered/corrupted ciphertext — **unified, no oracle** | `lib.ErrWrongSeed` | reveal |
-| `UNKNOWN_FORMAT` | Not a `hidden` image (magic mismatch) | `lib.ErrUnknownFormat` | reveal |
+| `UNKNOWN_FORMAT` | Not a `hddn` image (magic mismatch) | `lib.ErrUnknownFormat` | reveal |
 | `UNSUPPORTED_VERSION` | Header version this module can't decode | `lib.ErrUnsupportedVersion` | reveal |
 | `CAPACITY` | Carrier too small for this secret | `lib.ErrCapacity` | hide |
 | `IMAGE_TOO_LARGE` | Carrier dimensions out of bounds | `lib.ErrImageTooLarge` | both |
@@ -158,7 +158,7 @@ contract, not UI polish.
    corrupted image"). The distinct `code`s exist so the app *can* branch
    internally (e.g. telemetry), but the user-visible outcome must be identical —
    per [UI.md](UI.md). (These format errors are not themselves seed oracles: the
-   fixed header/salt slot already makes "this came from `hidden`" observable to
+   fixed header/salt slot already makes "this came from `hddn`" observable to
    anyone, as the README notes. The security-sensitive collapse is wrong-seed vs
    right-seed-tampered, both of which are already `WRONG_SEED`.)
 3. **`CAPACITY`, `IMAGE_TOO_LARGE`, and `DECODE` are actionable** and *should* get
@@ -182,7 +182,7 @@ contract, not UI polish.
 ## What is intentionally NOT in this contract
 
 - **Worker postMessage envelope / progress events** — belongs to the Worker-
-  harness to-do in [WASM.md](WASM.md); the UI only sees `hidden.*` Promises.
+  harness to-do in [WASM.md](WASM.md); the UI only sees `hddn.*` Promises.
 - **The chosen web Argon2 default value** — decided: **128 MiB / time 6**
   (`webDefaultKDFParams`), preserving the CLI default's work and latency at half
   the peak memory. Mobile UI/testing stays deferred; this default is the

@@ -1,6 +1,6 @@
 # Security Weaknesses & Remediation Plan
 
-Audit of the `hidden` steganographic secrets-obfuscation tool. Findings are
+Audit of the `hddn` steganographic secrets-obfuscation tool. Findings are
 ordered by severity. Each item lists **where**, **why it matters**, and a
 concrete **fix**. (Historical note: this audit predates the pivot to a generic
 secrets obfuscator, so some rationale below is framed around a wallet-seed use
@@ -11,7 +11,7 @@ folded into the H1 change (overflow-guarded, bounded slot math) rather than
 landing as a separate commit. Each item shipped as its own PR.
 
 Scope reviewed: `lib/crypto.go`, `lib/stego.go`, `lib/image.go`,
-`cmd/hidden/main.go`, `README.md`.
+`cmd/hddn/main.go`, `README.md`.
 
 ---
 

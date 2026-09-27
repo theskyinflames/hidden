@@ -1,11 +1,11 @@
-# hidden
+# hddn
 
 ![Go Version](https://img.shields.io/badge/go-1.26-00ADD8?logo=go&logoColor=white)
 ![Status](https://img.shields.io/badge/status-active-brightgreen)
 ![Security](https://img.shields.io/badge/security-hardened-brightgreen)
 ![Crypto](https://img.shields.io/badge/crypto-Argon2id%20%2B%20XChaCha20--Poly1305-informational)
 
-`hidden` is a secrets obfuscator: it hides an encrypted secret — a password,
+`hddn` is a secrets obfuscator: it hides an encrypted secret — a password,
 API key, recovery code, private note, connection string, or any short text —
 inside the pixels of an ordinary photo. Give it a PNG or JPEG carrier image,
 the secret text, and a passphrase; it produces a PNG that looks identical to
@@ -15,7 +15,7 @@ secrets as often as you like.
 
 It comes in two forms that share the exact same crypto and steganography core:
 
-- **A command-line tool** (`hidden`) — for the terminal.
+- **A command-line tool** (`hddn`) — for the terminal.
 - **A browser app** (`web/`) — the *same* Go code compiled to WebAssembly and
   run **entirely in the user's browser tab**. The passphrase, the secret, and
   the image never leave the page; it works offline. This is the friendly,
@@ -29,7 +29,7 @@ who sees it immediately knows it's "a data blob" worth attacking, and
 metadata like the image's own dimensions can leak the length of the hidden
 secret.
 
-`hidden` avoids that by embedding the secret into an actual photo you
+`hddn` avoids that by embedding the secret into an actual photo you
 supply, adjusting the R/G/B channels by at most 1 (in their least-significant
 bit) — invisible to the eye — instead of generating a new image from scratch.
 The output's dimensions come from your carrier photo, not from the secret's
@@ -93,7 +93,7 @@ internal/lib    crypto (Argon2id, HKDF, XChaCha20-Poly1305) + LSB-matching stego
 internal/app    CQS use cases: HideHandler (command) / RevealHandler (query),
     │           pure and in-memory — no files, no terminal
     ├───────────────┬────────────────────┐
-cmd/hidden      cmd/hidden-wasm        web/
+cmd/hddn        cmd/hddn-wasm          web/
 (CLI adapter)   (syscall/js adapter)   (Web Worker + plain HTML/JS UI)
 ```
 
@@ -102,9 +102,9 @@ cmd/hidden      cmd/hidden-wasm        web/
 - **`internal/app`** — the two use cases as CQS handlers over `lib`. They take
   in-memory inputs (`*image.NRGBA` + `[]byte`) and return values, so they're
   unit-testable without a terminal or filesystem.
-- **`cmd/hidden`** — the CLI: flag parsing, interactive passphrase prompt, file
+- **`cmd/hddn`** — the CLI: flag parsing, interactive passphrase prompt, file
   I/O → the `app` handlers.
-- **`cmd/hidden-wasm`** — a thin `syscall/js` adapter (`GOOS=js GOARCH=wasm`)
+- **`cmd/hddn-wasm`** — a thin `syscall/js` adapter (`GOOS=js GOARCH=wasm`)
   exposing the same handlers to JavaScript. See
   [`WASM_API.md`](WASM_API.md) for the frozen JS API contract.
 - **`web/`** — the browser front end: a Web Worker runs the WASM off the UI
@@ -117,12 +117,12 @@ The dependency footprint is deliberately small (`golang.org/x/crypto`,
 ## Using the CLI
 
 ```sh
-make install   # installs the `hidden` binary
+make install   # installs the `hddn` binary
 ```
 
 ```sh
-hidden hide   -in cover.png -out secret.png -text-file secret.txt
-hidden reveal -in secret.png
+hddn hide   -in cover.png -out secret.png -text-file secret.txt
+hddn reveal -in secret.png
 ```
 
 The passphrase is always typed interactively (masked, confirmed twice on
@@ -133,7 +133,7 @@ secret into shell history and the process list it's refused unless you also pass
 `-unsafe-text`.
 
 Output is written atomically (temp file + rename), so a failure mid-write
-never truncates or corrupts the destination. `hidden` refuses to write over
+never truncates or corrupts the destination. `hddn` refuses to write over
 the input or any existing file unless you pass `-force`.
 
 A PNG's size scales with its pixel count, and a secret needs far fewer pixels
@@ -148,7 +148,7 @@ capacity for the secret (`hide` errors cleanly if so).
 Build the WASM module and serve the static `web/` directory:
 
 ```sh
-make wasm                                   # builds web/hidden.wasm + wasm_exec.js
+make wasm                                   # builds web/hddn.wasm + wasm_exec.js
 python3 -m http.server 8000 --directory web # or any static file server
 # open http://localhost:8000/
 ```

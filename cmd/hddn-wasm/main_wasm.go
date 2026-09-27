@@ -1,6 +1,6 @@
 //go:build js && wasm
 
-// Command hidden-wasm is the browser adapter: a thin syscall/js boundary over
+// Command hddn-wasm is the browser adapter: a thin syscall/js boundary over
 // the CQS app handlers the CLI also uses (see WASM.md / WASM_API.md). It adds no
 // hide/reveal logic — it converts bytes across the JS↔Go boundary, builds an
 // app.HideCommand / app.RevealQuery, calls app.HideHandler / app.RevealHandler,
@@ -8,7 +8,7 @@
 //
 // This is the raw, synchronous "Layer 2" of the frozen contract, meant to run
 // inside a Web Worker (Argon2 is ~7× slower than native and would freeze the
-// UI thread). The Promise-returning hidden.hide / hidden.reveal the UI actually
+// UI thread). The Promise-returning hddn.hide / hddn.reveal the UI actually
 // imports is a small JS wrapper around these exports, defined with the Worker
 // harness — not here.
 //
@@ -16,7 +16,7 @@
 // shapes) lives in mapping.go so it is unit-tested on the host; this file is
 // only the js.Value marshalling around it.
 //
-// Build: GOOS=js GOARCH=wasm go build -o hidden.wasm ./cmd/hidden-wasm
+// Build: GOOS=js GOARCH=wasm go build -o hddn.wasm ./cmd/hddn-wasm
 package main
 
 import (
@@ -33,9 +33,9 @@ import (
 )
 
 func main() {
-	js.Global().Set("hiddenHide", js.FuncOf(hide))
-	js.Global().Set("hiddenReveal", js.FuncOf(reveal))
-	js.Global().Set("hiddenCapacity", js.FuncOf(capacity))
+	js.Global().Set("hddnHide", js.FuncOf(hide))
+	js.Global().Set("hddnReveal", js.FuncOf(reveal))
+	js.Global().Set("hddnCapacity", js.FuncOf(capacity))
 	select {} // keep the Go runtime alive so the exported funcs stay callable
 }
 

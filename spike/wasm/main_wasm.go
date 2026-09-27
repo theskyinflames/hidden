@@ -1,6 +1,6 @@
 //go:build js && wasm
 
-// Command hidden-wasm is a throwaway spike (see WASM.md) that exposes hide and
+// Command hddn-wasm is a throwaway spike (see WASM.md) that exposes hide and
 // reveal to JavaScript via syscall/js, calling the same CQS app handlers the
 // CLI uses. Its purpose is to measure WASM binary size, Argon2 derivation time,
 // and memory before committing to the real adapter and the UI — not to be the
@@ -18,8 +18,8 @@ import (
 )
 
 func main() {
-	js.Global().Set("hiddenHide", js.FuncOf(hide))
-	js.Global().Set("hiddenReveal", js.FuncOf(reveal))
+	js.Global().Set("hddnHide", js.FuncOf(hide))
+	js.Global().Set("hddnReveal", js.FuncOf(reveal))
 	select {} // keep the Go runtime alive so the exported funcs stay callable
 }
 

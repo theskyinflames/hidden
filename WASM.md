@@ -1,8 +1,8 @@
 # Step 1 — WebAssembly library
 
 Plan for compiling the `hide`/`reveal` use cases to WebAssembly so they run
-**entirely in the user's browser**. The adapter (`cmd/hidden-wasm`) and the Web
-Worker harness (`web/`, the Promise-returning `hidden.*` API) now exist,
+**entirely in the user's browser**. The adapter (`cmd/hddn-wasm`) and the Web
+Worker harness (`web/`, the Promise-returning `hddn.*` API) now exist,
 implementing the frozen [WASM_API.md](WASM_API.md) contract; what remains is an
 automated in-browser round-trip smoke test and the deferred mobile-params
 decision (see the to-do below). Ready to hand to Step 2 ([UI.md](UI.md)).
@@ -23,7 +23,7 @@ two problems a server-side REST API would hit at once —
 
 ## Architectural constraint: the WASM lib calls the CQS layer
 
-The WASM module is **another adapter, alongside `cmd/hidden`** — it does **not**
+The WASM module is **another adapter, alongside `cmd/hddn`** — it does **not**
 re-implement any hide/reveal logic. It is a thin `syscall/js` boundary that:
 
 1. receives raw bytes from JavaScript,
@@ -36,7 +36,7 @@ re-implement any hide/reveal logic. It is a thin `syscall/js` boundary that:
 JS (browser)
     │  Uint8Array in / out
     ▼
-cmd/hidden-wasm  (syscall/js adapter)   ← NEW, the only new Go code
+cmd/hddn-wasm  (syscall/js adapter)     ← NEW, the only new Go code
     │  app.HideCommand / app.RevealQuery
     ▼
 internal/app     (CQS handlers)          ← unchanged
@@ -53,7 +53,7 @@ functions the adapter needs already exist: `lib.DecodeImage([]byte)` and
 (`LoadImage`/`SaveImage`/`WriteFileAtomic`) can't cross to the browser — and the
 adapter doesn't need them.
 
-**`cmd/hidden` (the CLI) must keep working throughout.** The WASM module is
+**`cmd/hddn` (the CLI) must keep working throughout.** The WASM module is
 *added alongside* it, not a replacement — both are first-class adapters over the
 same `app` handlers. Changes to `internal/app` / `internal/lib` made for WASM
 must stay backward-compatible for the CLI, and its existing tests must stay
@@ -65,8 +65,8 @@ The WASM module exposes exactly two functions. Everything the UI touches is
 `Uint8Array`; the UI never sees crypto.
 
 ```
-hidden.hide(image: Uint8Array, secret: Uint8Array, seed: Uint8Array, opts?) -> Promise<HideResult>
-hidden.reveal(image: Uint8Array, seed: Uint8Array) -> Promise<RevealResult>
+hddn.hide(image: Uint8Array, secret: Uint8Array, seed: Uint8Array, opts?) -> Promise<HideResult>
+hddn.reveal(image: Uint8Array, seed: Uint8Array) -> Promise<RevealResult>
 ```
 
 - `opts` may carry `maxDimension` (downscale before hiding) and the Argon2
@@ -122,7 +122,7 @@ Not expected to be blockers, but measured numbers should precede the UI.
 1. **Spike** — throwaway `GOOS=js GOARCH=wasm` build + bare HTML page; measure
    binary size, Argon2 derivation time (desktop + mobile), peak memory.
 2. **Freeze the JS API contract** (the two functions above).
-3. **Build the real adapter** `cmd/hidden-wasm` reusing the `app` handlers.
+3. **Build the real adapter** `cmd/hddn-wasm` reusing the `app` handlers.
 4. **Web Worker harness** so derivation never blocks the UI thread.
 5. **Wire error mapping** to preserve the no-oracle behaviour.
 6. Hand the stable JS API to Step 2 ([UI.md](UI.md)).
@@ -137,7 +137,7 @@ Not expected to be blockers, but measured numbers should precede the UI.
       device via `spike/wasm/index.html`, which now also prints WASM linear
       memory.)*
 - [x] Decide Argon2 params for the web target. **Decided: 128 MiB / time 6**
-      (`webDefaultKDFParams` in `cmd/hidden-wasm`) — half the CLI's 256 MiB
+      (`webDefaultKDFParams` in `cmd/hddn-wasm`) — half the CLI's 256 MiB
       memory, double the passes, so brute-force work (memory×time) and latency
       match the CLI default (~170 ms native each, measured) while peak memory
       halves for future mobile survivability. 128 MiB stays above RFC 9106's
@@ -147,14 +147,14 @@ Not expected to be blockers, but measured numbers should precede the UI.
       each decode anywhere.
 - [x] Freeze the JS API contract (`hide`/`reveal` signatures, `opts`, error
       shape). *(frozen in [WASM_API.md](WASM_API.md).)*
-- [x] Implement `cmd/hidden-wasm`: `syscall/js` glue → `lib.DecodeImage` →
+- [x] Implement `cmd/hddn-wasm`: `syscall/js` glue → `lib.DecodeImage` →
       `app.HideHandler`/`RevealHandler` → `lib.EncodeImage` → bytes to JS.
 - [x] Map `lib` sentinel errors to structured JS errors (keep the unified
       wrong-seed/corrupted message; no oracle). *(`mapping.go` — the
       JS-independent core, host-unit-tested in `mapping_test.go`.)*
 - [x] Run derivation in a Web Worker; define the postMessage protocol
-      (request/response + progress). *(`web/` — `hidden.worker.js` owns the
-      wasm; `hidden.js` is the Promise-returning main-thread API; protocol in
+      (request/response + progress). *(`web/` — `hddn.worker.js` owns the
+      wasm; `hddn.js` is the Promise-returning main-thread API; protocol in
       `web/README.md`. Derivation is a single blocking call, so "progress" is an
       indeterminate pending state, not a percentage — noted there.)*
 - [~] Zero/scrub owned byte buffers where possible; document residual limits.
@@ -170,5 +170,5 @@ Not expected to be blockers, but measured numbers should precede the UI.
       wrong-seed/garbage checks through the worker — run it via
       `make wasm && python3 -m http.server 8000 --directory web`. Automated
       headless run still pending — no JS runtime on the dev box.)*
-- [ ] Keep `cmd/hidden` working: its tests stay green and any `internal/app` /
+- [ ] Keep `cmd/hddn` working: its tests stay green and any `internal/app` /
       `internal/lib` change made for WASM remains backward-compatible for the CLI.

@@ -16,7 +16,7 @@ import (
 	"github.com/theskyinflames/hidden/internal/lib"
 )
 
-// These end-to-end tests exercise the full stack the way cmd/hidden does: the
+// These end-to-end tests exercise the full stack the way cmd/hddn does: the
 // real HideHandler/RevealHandler orchestration plus lib's PNG/JPEG file I/O.
 // They live in the app layer (rather than duplicating the crypto+stego sequence
 // in a lib test helper) so the test depends downward on lib, not the other way
@@ -72,7 +72,7 @@ func TestE2EHideRevealThroughPNGFile(t *testing.T) {
 func TestE2EDownscaledCarrierRoundTrip(t *testing.T) {
 	t.Parallel()
 
-	// Downscaling the cover (as cmd/hidden does for -max-dimension) happens
+	// Downscaling the cover (as cmd/hddn does for -max-dimension) happens
 	// before hiding; the reduced-resolution stego must still round-trip.
 	carrier := lib.Downscale(newTestImage(600, 400), 200)
 	require.Equal(t, 200, carrier.Bounds().Dx())

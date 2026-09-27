@@ -1,10 +1,10 @@
-// hidden.js — the main-thread API the UI imports (Layer 1 of WASM_API.md).
+// hddn.js — the main-thread API the UI imports (Layer 1 of WASM_API.md).
 //
 // It hides the Web Worker behind three Promise-returning members:
 //
-//   hidden.hide(image, secret, seed, opts?) -> Promise<{ data, deriveMs }>
-//   hidden.reveal(image, seed)              -> Promise<{ data, deriveMs }>
-//   hidden.ready                            -> Promise<void>
+//   hddn.hide(image, secret, seed, opts?) -> Promise<{ data, deriveMs }>
+//   hddn.reveal(image, seed)              -> Promise<{ data, deriveMs }>
+//   hddn.ready                            -> Promise<void>
 //
 // where image/secret/seed/data are Uint8Array. On failure the returned Promise
 // rejects with an Error whose `.code` is the stable contract code (WRONG_SEED,
@@ -15,7 +15,7 @@
 
 // import.meta.url resolves the worker/wasm relative to this module, so the
 // bundle works wherever it is served from.
-const workerURL = new URL("./hidden.worker.js", import.meta.url);
+const workerURL = new URL("./hddn.worker.js", import.meta.url);
 
 let worker;
 let seq = 0;
@@ -62,7 +62,7 @@ function start() {
   // A worker-level error (e.g. failed wasm fetch) fails readiness and any
   // in-flight calls, rather than leaving Promises hanging forever.
   worker.onerror = (e) => {
-    const err = new Error(e.message || "hidden worker error");
+    const err = new Error(e.message || "hddn worker error");
     err.code = "INTERNAL";
     rejectReady(err);
     for (const { reject } of pending.values()) reject(err);

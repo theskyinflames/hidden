@@ -10,5 +10,5 @@ package main
 import "fmt"
 
 func main() {
-	fmt.Println("hidden-wasm is a js/wasm spike; build with: GOOS=js GOARCH=wasm go build -o app.wasm ./spike/wasm")
+	fmt.Println("hddn-wasm is a js/wasm spike; build with: GOOS=js GOARCH=wasm go build -o app.wasm ./spike/wasm")
 }
