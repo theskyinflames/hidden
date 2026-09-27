@@ -28,11 +28,11 @@ var headerMagic = [headerMagicSize]byte{'H', 'D', 'N', '1'}
 
 // ErrUnknownFormat is returned when an image lacks this tool's header magic —
 // it wasn't produced by this tool, or was produced by an incompatible build.
-var ErrUnknownFormat = errors.New("not a hidden image, or unknown format")
+var ErrUnknownFormat = errors.New("not a hddn image, or unknown format")
 
 // ErrUnsupportedVersion is returned when an image's header version is one this
 // build doesn't understand.
-var ErrUnsupportedVersion = errors.New("unsupported hidden format version")
+var ErrUnsupportedVersion = errors.New("unsupported hddn format version")
 
 // Header is the versioned metadata stored in the clear in every image. It
 // records the format version and the exact KDF parameters used, so reveal can

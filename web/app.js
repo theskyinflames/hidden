@@ -1,8 +1,8 @@
 // app.js — the UI layer (Step 2, UI.md). Presentation only: it collects bytes,
-// calls the hidden.* API, and renders results. No crypto or steganography lives
-// here — that's all behind hidden.hide / hidden.reveal (see WASM_API.md).
+// calls the hddn.* API, and renders results. No crypto or steganography lives
+// here — that's all behind hddn.hide / hddn.reveal (see WASM_API.md).
 
-import hidden from "./hidden.js";
+import hddn from "./hddn.js";
 import { t, applyStatic, setLocale, getLocale, LANGUAGES } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
@@ -207,7 +207,7 @@ async function computeCapacities(file, dims) {
   for (const opt of $("hide-maxdim").options) {
     const s = parseInt(opt.value, 10);
     if (s > 0 && s >= longest) { caps[s] = caps[0]; continue; } // no downscale happens
-    const { maxBytes } = await hidden.capacity(image, s > 0 ? { maxDimension: s } : undefined);
+    const { maxBytes } = await hddn.capacity(image, s > 0 ? { maxDimension: s } : undefined);
     caps[s] = maxBytes;
   }
   return caps;
@@ -252,14 +252,14 @@ async function runHide() {
     const secret = enc.encode(secretText);
     const seed = enc.encode(seedText);
     const result = await withBusy($("hide-run"), t("hide.busy"), () =>
-      hidden.hide(image, secret, seed, buildOpts()));
+      hddn.hide(image, secret, seed, buildOpts()));
 
     if (hideState.url) URL.revokeObjectURL(hideState.url);
     const blob = new Blob([result.data], { type: "image/png" });
     hideState.url = URL.createObjectURL(blob);
     const dl = $("hide-download");
     dl.href = hideState.url;
-    dl.download = (hideState.file.name.replace(/\.[^.]+$/, "") || "hidden") + "-hidden.png";
+    dl.download = (hideState.file.name.replace(/\.[^.]+$/, "") || "hddn") + "-hddn.png";
     showMsg($("hide-msg"), { key: "hide.derived", params: { s: (result.deriveMs / 1000).toFixed(1) } }, "info");
     $("hide-result").hidden = false;
   } catch (err) {
@@ -319,7 +319,7 @@ async function runReveal() {
     const image = await readFile(revealState.file);
     const seed = enc.encode($("reveal-seed").value);
     const result = await withBusy($("reveal-run"), t("reveal.busy"), () =>
-      hidden.reveal(image, seed));
+      hddn.reveal(image, seed));
     revealState.secret = dec.decode(result.data);
     renderSecret(false); // masked by default — the user opts in to seeing it
     $("reveal-result").hidden = false;
@@ -543,7 +543,7 @@ function init() {
   window.addEventListener("beforeunload", () => { clearHide(); clearReveal(); });
 
   // Gate the UI on the wasm module being ready.
-  hidden.ready.then(
+  hddn.ready.then(
     () => setStatus("status.ready", "ready"),
     (err) => setStatus("status.failed", "error", { msg: err.message || err }),
   );

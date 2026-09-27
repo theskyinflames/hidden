@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>hidden — WASM spike</title>
+    <title>hddn — WASM spike</title>
     <style>
       body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
       fieldset { margin: 1rem 0; }
@@ -14,7 +14,7 @@
     </style>
   </head>
   <body>
-    <h1>hidden — WASM spike</h1>
+    <h1>hddn — WASM spike</h1>
     <p>
       Throwaway page to measure Argon2 time, memory, and correctness of the
       WASM build on this device. Everything runs locally in the browser.
@@ -71,7 +71,7 @@
         );
         wasmInstance = instance;
         go.run(instance);
-        while (!globalThis.hiddenHide) await new Promise((r) => setTimeout(r, 10));
+        while (!globalThis.hddnHide) await new Promise((r) => setTimeout(r, 10));
         document.getElementById("status").textContent = "WASM ready.";
         document.getElementById("hideBtn").disabled = false;
         document.getElementById("revealBtn").disabled = false;
@@ -82,7 +82,7 @@
             const secret = new TextEncoder().encode(document.getElementById("secret").value);
             const seed = new TextEncoder().encode(document.getElementById("hideSeed").value);
             const t = performance.now();
-            const r = globalThis.hiddenHide(img, secret, seed);
+            const r = globalThis.hddnHide(img, secret, seed);
             const wall = Math.round(performance.now() - t);
             if (!r.ok) return log("hide error: " + r.error);
             log(`hide: ${wall} ms wall (Argon2 ${r.deriveMs} ms), stego ${r.data.length} bytes, wasm mem ${memMiB()} MiB`);
@@ -101,7 +101,7 @@
             const img = await readFile(document.getElementById("revealImage"));
             const seed = new TextEncoder().encode(document.getElementById("revealSeed").value);
             const t = performance.now();
-            const r = globalThis.hiddenReveal(img, seed);
+            const r = globalThis.hddnReveal(img, seed);
             const wall = Math.round(performance.now() - t);
             if (!r.ok) return log("reveal error: " + r.error);
             log(`reveal: ${wall} ms wall, secret = ${new TextDecoder().decode(r.data)}, wasm mem ${memMiB()} MiB`);

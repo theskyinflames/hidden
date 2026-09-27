@@ -1,7 +1,7 @@
 default: test lint
 
 build:
-	go build -o bin/hidden ./cmd/hidden
+	go build -o bin/hddn ./cmd/hddn
 
 # The flags every path that ships the module builds it with. The Dockerfile
 # passes these to both its builds; `make wasm` did not, so `make dist`
@@ -24,13 +24,13 @@ RELEASE_FLAGS ?= -trimpath -buildvcs=false -ldflags="-s -w"
 # the bytes the site actually serves. Override with `make wasm RELEASE_FLAGS=`
 # for a module with symbols and DWARF intact.
 wasm:
-	GOOS=js GOARCH=wasm go build $(RELEASE_FLAGS) -o web/hidden.wasm ./cmd/hidden-wasm
+	GOOS=js GOARCH=wasm go build $(RELEASE_FLAGS) -o web/hddn.wasm ./cmd/hddn-wasm
 	rm -f web/wasm_exec.js
 	cp "$(shell go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
 	chmod u+w web/wasm_exec.js
 
 # Render the repo's markdown into the HTML fragments the app's document tabs
-# load. Build time, never request time: this is what lets cmd/hidden-web stay a
+# load. Build time, never request time: this is what lets cmd/hddn-web stay a
 # standard-library-only file server while the site still shows formatted prose.
 #
 # One target rather than one per document, so adding a tab is a line here and a
@@ -40,15 +40,15 @@ docs:
 	go run ./cmd/specgen -in ABOUT.md -out web/about.html
 
 install:
-	cd cmd/hidden && go install .
+	cd cmd/hddn && go install .
 
-# Serve the browser app locally through cmd/hidden-web, with the same security
+# Serve the browser app locally through cmd/hddn-web, with the same security
 # headers the deployed container sends (see DOCKERIZE_AND_DEPLOY.md). Builds the
 # WASM module first, since web/ is incomplete without it. Override the port with
 # `make serve PORT=9000`.
 PORT ?= 8000
 serve: wasm docs
-	go run ./cmd/hidden-web -dir web -port $(PORT)
+	go run ./cmd/hddn-web -dir web -port $(PORT)
 
 # Assemble the deployable static site in dist/ (see DOCKERIZE_AND_DEPLOY.md):
 # the allowlisted assets plus a _headers file generated from the same
@@ -67,13 +67,13 @@ DIST ?= dist
 .PHONY: dist
 dist: wasm docs
 	rm -rf $(DIST)
-	go run ./cmd/hidden-web -dir web -dist $(DIST)
+	go run ./cmd/hddn-web -dir web -dist $(DIST)
 
 # Container image (see DOCKERIZE_AND_DEPLOY.md). The build stage produces the
 # WASM module, the server and the precompressed assets, so `image` works from a
 # clean checkout with nothing built first. Override the tool with
 # `make image CONTAINER=docker`.
-IMAGE     ?= hidden-web
+IMAGE     ?= hddn-web
 CONTAINER ?= podman
 
 image:

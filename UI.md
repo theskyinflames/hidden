@@ -4,7 +4,7 @@ The browser UI that drives the WASM library from [WASM.md](WASM.md). A first
 implementation now exists in `web/` (`index.html` + `styles.css` + `app.js`,
 plain HTML + ES-module JS); this document is both the original plan and the
 running checklist (see the to-do). Built on Step 1 (the frozen JS API contract
-and the `hidden.*` Web Worker harness).
+and the `hddn.*` Web Worker harness).
 
 ## What this step means
 
@@ -17,11 +17,11 @@ browser, ideally offline.
 
 The UI is a **presentation layer only**. It never contains crypto or
 steganography logic; it calls the two functions the WASM module exposes
-(`hidden.hide` / `hidden.reveal`, see [WASM.md](WASM.md)), which in turn call the
+(`hddn.hide` / `hddn.reveal`, see [WASM.md](WASM.md)), which in turn call the
 CQS `app` handlers. The layering the CLI established is preserved end to end:
 
 ```
-UI (HTML/TS)  →  hidden.hide / hidden.reveal  →  cmd/hidden-wasm  →  internal/app (CQS)  →  internal/lib
+UI (HTML/TS)  →  hddn.hide / hddn.reveal  →  cmd/hddn-wasm  →  internal/app (CQS)  →  internal/lib
 ```
 
 The UI only ever handles `File` / `Blob` / `Uint8Array` — image in, image or
@@ -99,10 +99,10 @@ Implemented as plain HTML + ES-module JS (no build step / npm), served from
 - [x] Static scaffold (HTML/JS) with no runtime network dependency — no CDN,
       external fonts, or fetches beyond the same-origin wasm/worker.
 - [x] WASM load + Web Worker bootstrap; "ready" / loading state — the header
-      status gates on `hidden.ready`.
+      status gates on `hddn.ready`.
 - [x] Image input: file picker + drag-and-drop; `accept` type filtering.
-- [x] Hide flow: secret + masked/confirmed seed → `hidden.hide` → download PNG.
-- [x] Reveal flow: stego PNG + masked seed → `hidden.reveal` → show/copy/download
+- [x] Hide flow: secret + masked/confirmed seed → `hddn.hide` → download PNG.
+- [x] Reveal flow: stego PNG + masked seed → `hddn.reveal` → show/copy/download
       secret, behind a "handle carefully" treatment.
 - [x] Advanced options: `maxDimension` downscale + Argon2 cost, with defaults
       shown as placeholders.

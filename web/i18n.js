@@ -8,7 +8,7 @@
 
 const LOCALES = {
   en: {
-    "app.title": "hidden — hide a secret in a photo",
+    "app.title": "hddn — hide a secret in a photo",
     "header.tagline":
       "Hide an encrypted secret inside an ordinary photo — entirely in your browser. Nothing you type ever leaves this tab.",
     "status.loading": "Loading…",
@@ -89,7 +89,7 @@ const LOCALES = {
     "caveats.unaudited":
       "<strong>Unaudited.</strong> No independent party has reviewed this code or its cryptography.",
     "caveats.warranty":
-      "<strong>No warranty.</strong> <code>hidden</code> is free to use and provided as-is, with no guarantee that it works, is secure, or is fit for any purpose. You use it entirely at your own risk, and the author accepts no liability for any loss arising from its use — including lost or unrecoverable secrets, inaccessible funds, or damaged files. Never let this be the only copy of something you can't afford to lose.",
+      "<strong>No warranty.</strong> <code>hddn</code> is free to use and provided as-is, with no guarantee that it works, is secure, or is fit for any purpose. You use it entirely at your own risk, and the author accepts no liability for any loss arising from its use — including lost or unrecoverable secrets, inaccessible funds, or damaged files. Never let this be the only copy of something you can't afford to lose.",
     "caveats.copyright": "© 2026 Jaume Arús. All rights reserved.",
 
     "err.capacity":
@@ -100,11 +100,11 @@ const LOCALES = {
     "err.checkValues": "Please check the values you entered.",
     "err.generic": "Something went wrong. Please try again.",
     "err.revealGeneric":
-      "Wrong passphrase, or the image is corrupted or not a hidden image.",
+      "Wrong passphrase, or the image is corrupted or not a hddn image.",
   },
 
   ca: {
-    "app.title": "hidden — amaga un secret en una foto",
+    "app.title": "hddn — amaga un secret en una foto",
     "header.tagline":
       "Amaga un secret xifrat dins d'una foto corrent — completament al teu navegador. Res del que escrius surt d'aquesta pestanya.",
     "status.loading": "S'està carregant…",
@@ -187,7 +187,7 @@ const LOCALES = {
     "caveats.unaudited":
       "<strong>Sense auditar.</strong> Cap tercer independent no ha revisat aquest codi ni la seva criptografia.",
     "caveats.warranty":
-      "<strong>Sense garantia.</strong> <code>hidden</code> és d'ús gratuït i es proporciona tal com és, sense cap garantia que funcioni, que sigui segur o que serveixi per a cap propòsit concret. L'utilitzes sota la teva responsabilitat, i l'autor no accepta cap responsabilitat per cap pèrdua derivada del seu ús — inclosos secrets perduts o irrecuperables, fons inaccessibles o fitxers malmesos. No deixis que això sigui l'única còpia d'alguna cosa que no et pots permetre perdre.",
+      "<strong>Sense garantia.</strong> <code>hddn</code> és d'ús gratuït i es proporciona tal com és, sense cap garantia que funcioni, que sigui segur o que serveixi per a cap propòsit concret. L'utilitzes sota la teva responsabilitat, i l'autor no accepta cap responsabilitat per cap pèrdua derivada del seu ús — inclosos secrets perduts o irrecuperables, fons inaccessibles o fitxers malmesos. No deixis que això sigui l'única còpia d'alguna cosa que no et pots permetre perdre.",
     "caveats.copyright": "© 2026 Jaume Arús. Tots els drets reservats.",
 
     "err.capacity":
@@ -202,7 +202,7 @@ const LOCALES = {
   },
 
   es: {
-    "app.title": "hidden — oculta un secreto en una foto",
+    "app.title": "hddn — oculta un secreto en una foto",
     "header.tagline":
       "Oculta un secreto cifrado dentro de una foto corriente — por completo en tu navegador. Nada de lo que escribes sale de esta pestaña.",
     "status.loading": "Cargando…",
@@ -283,7 +283,7 @@ const LOCALES = {
     "caveats.unaudited":
       "<strong>Sin auditar.</strong> Ningún tercero independiente ha revisado este código ni su criptografía.",
     "caveats.warranty":
-      "<strong>Sin garantía.</strong> <code>hidden</code> es de uso gratuito y se proporciona tal cual, sin ninguna garantía de que funcione, de que sea seguro o de que sirva para ningún propósito concreto. Lo usas bajo tu propia responsabilidad, y el autor no acepta ninguna responsabilidad por ninguna pérdida derivada de su uso — incluidos secretos perdidos o irrecuperables, fondos inaccesibles o archivos dañados. Nunca dejes que esta sea la única copia de algo que no puedas permitirte perder.",
+      "<strong>Sin garantía.</strong> <code>hddn</code> es de uso gratuito y se proporciona tal cual, sin ninguna garantía de que funcione, de que sea seguro o de que sirva para ningún propósito concreto. Lo usas bajo tu propia responsabilidad, y el autor no acepta ninguna responsabilidad por ninguna pérdida derivada de su uso — incluidos secretos perdidos o irrecuperables, fondos inaccesibles o archivos dañados. Nunca dejes que esta sea la única copia de algo que no puedas permitirte perder.",
     "caveats.copyright": "© 2026 Jaume Arús. Todos los derechos reservados.",
 
     "err.capacity":
@@ -308,7 +308,7 @@ export const LANGUAGES = [
 
 const SUPPORTED = LANGUAGES.map((l) => l.code);
 const FALLBACK = "en";
-const STORAGE_KEY = "hidden.lang";
+const STORAGE_KEY = "hddn.lang";
 
 let current = FALLBACK;
 

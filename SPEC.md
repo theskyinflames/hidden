@@ -1,12 +1,12 @@
-# `hidden` image format specification
+# `hddn` image format specification
 
 **Format version:** 1 (`HDN1`)
 **Document status:** Draft
 **Normative language:** English (this document governs; translations are informative)
 
-This document specifies the on-image format produced by `hidden` — how an
+This document specifies the on-image format produced by `hddn` — how an
 encrypted secret is laid out inside the pixels of a PNG. It is complete enough
-to write an independent decoder without reference to the `hidden` source code.
+to write an independent decoder without reference to the `hddn` source code.
 
 Its purpose is durability: a carrier image must remain decodable by anyone
 holding the passphrase, indefinitely, without depending on the continued
@@ -38,7 +38,7 @@ interpreted as described in RFC 2119.
 
 ## 2. Container
 
-A `hidden` image is an **8-bit-per-channel RGBA PNG**. Encoders **MUST** emit
+A `hddn` image is an **8-bit-per-channel RGBA PNG**. Encoders **MUST** emit
 PNG; lossy formats destroy the least-significant bits that carry the payload.
 
 Decoders **MUST** interpret the image as non-premultiplied 8-bit RGBA (NRGBA)
@@ -350,7 +350,7 @@ maxSecret = 0                                  if usable < 64
 A decoder **MUST**:
 
 1. Decode the PNG and convert it to 8-bit NRGBA at origin `(0,0)`.
-2. If `totalSlots < 256`, reject as not a `hidden` image.
+2. If `totalSlots < 256`, reject as not a `hddn` image.
 3. Read 32 bytes sequentially from slots `0 … 255`.
 4. Parse and validate the header (§4.1): magic, version, KDF identifier,
    parameter bounds. Reject on failure, distinguishing "not ours" from

@@ -26,7 +26,7 @@ RUN go mod download
 COPY . .
 
 RUN GOOS=js GOARCH=wasm go build -trimpath -buildvcs=false -ldflags="-s -w" \
-      -o web/hidden.wasm ./cmd/hidden-wasm \
+      -o web/hddn.wasm ./cmd/hddn-wasm \
  && cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
 
 # The document tabs' content, rendered from the repo's markdown. Generated here
@@ -36,17 +36,17 @@ RUN go run ./cmd/specgen -in SPEC.md  -out web/spec.html \
  && go run ./cmd/specgen -in ABOUT.md -out web/about.html
 
 RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" \
-      -o /out/hidden-web ./cmd/hidden-web
+      -o /out/hddn-web ./cmd/hddn-web
 
 # The published asset set. It must stay in step with assetNames in
-# cmd/hidden-web/site.go, which refuses to start if a file is missing.
+# cmd/hddn-web/site.go, which refuses to start if a file is missing.
 #
 # Copying an allowlist is what keeps web/README.md and web/smoke.html out of
 # the image: they live in the same directory, and an allowlist fails safe where
 # deleting them afterwards would not. set -eu so a failed copy aborts the layer
 # rather than leaving a half-populated site.
 RUN set -eu; \
-    ASSETS="index.html spec.html about.html styles.css app.js i18n.js hidden.js hidden.worker.js hidden.wasm wasm_exec.js"; \
+    ASSETS="index.html spec.html about.html styles.css app.js i18n.js hddn.js hddn.worker.js hddn.wasm wasm_exec.js"; \
     mkdir -p /out/web; \
     cd web && cp $ASSETS /out/web/; \
     cd /out/web && for f in $ASSETS; do brotli -q 11 -k "$f"; gzip -9 -k "$f"; done
@@ -64,12 +64,12 @@ RUN set -eu; \
 # ---------------------------------------------------------------------------
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 
-LABEL org.opencontainers.image.title="hidden-web"
-LABEL org.opencontainers.image.description="Browser app for hidden: hides an encrypted secret in the pixels of a photo, entirely client-side."
+LABEL org.opencontainers.image.title="hddn-web"
+LABEL org.opencontainers.image.description="Browser app for hddn: hides an encrypted secret in the pixels of a photo, entirely client-side."
 LABEL org.opencontainers.image.source="https://github.com/theskyinflames/hidden"
 LABEL org.opencontainers.image.licenses="MIT"
 
-COPY --from=build /out/hidden-web /hidden-web
+COPY --from=build /out/hddn-web /hddn-web
 COPY --from=build /out/web /web
 
 # Above 1024, so the container never needs CAP_NET_BIND_SERVICE. Cloud Run and
@@ -80,4 +80,4 @@ EXPOSE 8080
 
 USER nonroot:nonroot
 
-ENTRYPOINT ["/hidden-web", "-dir", "/web"]
+ENTRYPOINT ["/hddn-web", "-dir", "/web"]
