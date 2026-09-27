@@ -153,7 +153,7 @@ capacity for the secret (`hide` errors cleanly if so).
 
 ## Using the browser app
 
-It is live at **<https://hidden-7g0.pages.dev/>**. To run it locally:
+It is live at **<https://hddn.dev/>**. To run it locally:
 
 ```sh
 make serve            # builds web/hddn.wasm + wasm_exec.js and the doc tabs,
