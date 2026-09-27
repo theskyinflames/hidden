@@ -33,17 +33,17 @@ cmd/hddn-wasm  (syscall/js)  →  app.HideHandler / app.RevealHandler  →  inte
 
 - **Layer 1 — `hddn.*` (what the UI uses).** Async, Promise-returning. Defined
   below. This is the frozen surface.
-- **Layer 2 — `hddnHide` / `hddnReveal` (raw export, runs inside the
-  Worker).** Synchronous, returns the result object described below. UI code must
-  not call these directly. The Worker↔main postMessage envelope is an
-  implementation detail of the wrapper (defined with the Worker-harness to-do in
-  [WASM.md](WASM.md)), not part of this contract — only the `hddn.*` shape is
-  frozen.
+- **Layer 2 — `hddnHide` / `hddnReveal` / `hddnCapacity` (raw exports, run
+  inside the Worker).** Synchronous, returning the result object described
+  below. UI code must not call these directly. The Worker↔main postMessage
+  envelope is an implementation detail of the wrapper (defined in
+  [web/README.md](web/README.md)), not part of this contract — only the
+  `hddn.*` shape is frozen.
 
 The result and error **shapes are identical across both layers**; only sync-vs-
-Promise differs. The spike (`spike/wasm/main_wasm.go`) already implements Layer 2
-in the `{ok, deriveMs, data}` / `{ok:false, error}` form; the frozen error object
-below (`code` + `message`) is the small delta the real adapter adds.
+Promise differs. The real adapter (`cmd/hddn-wasm`) returns exactly these shapes;
+the earlier spike (`spike/wasm/main_wasm.go`) used a `{ok:false, error}` form
+without the stable `code`, and is not part of the contract.
 
 ---
 
@@ -181,8 +181,8 @@ contract, not UI polish.
 
 ## What is intentionally NOT in this contract
 
-- **Worker postMessage envelope / progress events** — belongs to the Worker-
-  harness to-do in [WASM.md](WASM.md); the UI only sees `hddn.*` Promises.
+- **Worker postMessage envelope / progress events** — defined in
+  [web/README.md](web/README.md); the UI only sees `hddn.*` Promises.
 - **The chosen web Argon2 default value** — decided: **128 MiB / time 6**
   (`webDefaultKDFParams`), preserving the CLI default's work and latency at half
   the peak memory. Mobile UI/testing stays deferred; this default is the

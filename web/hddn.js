@@ -1,9 +1,10 @@
 // hddn.js — the main-thread API the UI imports (Layer 1 of WASM_API.md).
 //
-// It hides the Web Worker behind three Promise-returning members:
+// It hides the Web Worker behind four Promise-returning members:
 //
 //   hddn.hide(image, secret, seed, opts?) -> Promise<{ data, deriveMs }>
 //   hddn.reveal(image, seed)              -> Promise<{ data, deriveMs }>
+//   hddn.capacity(image, opts?)           -> Promise<{ maxBytes }>
 //   hddn.ready                            -> Promise<void>
 //
 // where image/secret/seed/data are Uint8Array. On failure the returned Promise

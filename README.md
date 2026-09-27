@@ -108,11 +108,19 @@ cmd/hddn        cmd/hddn-wasm          web/
   exposing the same handlers to JavaScript. See
   [`WASM_API.md`](WASM_API.md) for the frozen JS API contract.
 - **`web/`** — the browser front end: a Web Worker runs the WASM off the UI
-  thread (Argon2 is slow), and a plain HTML + ES-module UI drives it. No build
-  step, no npm, no runtime network calls. See [`web/README.md`](web/README.md).
+  thread (Argon2 is slow), and a plain HTML + ES-module UI drives it. No
+  JavaScript build step, no npm, no runtime network calls. See
+  [`web/README.md`](web/README.md).
+- **`cmd/hddn-web`** — a standard-library-only static file server for `web/`
+  that sends the security headers (CSP, HSTS, …), and with `-dist` assembles
+  the deployable static site. It never imports `lib` or `app`. See
+  [`DOCKERIZE_AND_DEPLOY.md`](DOCKERIZE_AND_DEPLOY.md).
+- **`cmd/specgen`** — a build-time tool that renders `SPEC.md` and `ABOUT.md`
+  into the HTML fragments behind the app's *Spec* and *About the author* tabs.
 
 The dependency footprint is deliberately small (`golang.org/x/crypto`,
-`golang.org/x/term`, `testify` for tests).
+`golang.org/x/term`, `goldmark` for the build-time Markdown rendering only,
+`testify` for tests).
 
 ## Using the CLI
 
@@ -145,16 +153,17 @@ capacity for the secret (`hide` errors cleanly if so).
 
 ## Using the browser app
 
-Build the WASM module and serve the static `web/` directory:
+It is live at **<https://hidden-7g0.pages.dev/>**. To run it locally:
 
 ```sh
-make wasm                                   # builds web/hddn.wasm + wasm_exec.js
-python3 -m http.server 8000 --directory web # or any static file server
+make serve            # builds web/hddn.wasm + wasm_exec.js and the doc tabs,
+                      # then serves web/ with the production security headers
 # open http://localhost:8000/
 ```
 
 Everything runs locally in the tab — it needs no backend and works offline once
-loaded. The two flows mirror the CLI:
+loaded. The UI is available in English, Catalan and Spanish. The two flows
+mirror the CLI:
 
 - **Hide** — drag in a carrier photo, type the secret and a masked,
   double-confirmed passphrase, optionally pick a downscale size (a live counter
@@ -163,9 +172,16 @@ loaded. The two flows mirror the CLI:
   recovered — kept masked behind a "Show secret" toggle, with copy / download /
   clear.
 
+Two more tabs show the image format specification ([`SPEC.md`](SPEC.md)) and
+[`ABOUT.md`](ABOUT.md), both rendered at build time.
+
 Wrong passphrase, a tampered image, and an unrecognised format all surface the
 same generic message, preserving the CLI's no-oracle behaviour. See
 [`UI.md`](UI.md) and [`WASM.md`](WASM.md) for the product plan and internals.
+
+The site is deployed as static files to Cloudflare Pages by CI on every push to
+`main`; a container image is also built and published. How and why is in
+[`DOCKERIZE_AND_DEPLOY.md`](DOCKERIZE_AND_DEPLOY.md).
 
 ## Known limitations
 

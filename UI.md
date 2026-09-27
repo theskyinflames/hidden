@@ -21,7 +21,7 @@ steganography logic; it calls the two functions the WASM module exposes
 CQS `app` handlers. The layering the CLI established is preserved end to end:
 
 ```
-UI (HTML/TS)  →  hddn.hide / hddn.reveal  →  cmd/hddn-wasm  →  internal/app (CQS)  →  internal/lib
+UI (HTML/JS)  →  hddn.hide / hddn.reveal  →  cmd/hddn-wasm  →  internal/app (CQS)  →  internal/lib
 ```
 
 The UI only ever handles `File` / `Blob` / `Uint8Array` — image in, image or
@@ -34,8 +34,9 @@ Worker**, so the UI thread stays responsive.
   network at runtime — a security property (nothing to exfiltrate to) and the
   near-zero hosting story. No analytics that touch inputs; no CDN calls that
   could see anything.
-- **Framework-light.** Plain HTML + TypeScript is enough for two flows; a
-  framework is optional, not required. Keep the bundle small (the WASM binary is
+- **Framework-light.** Plain HTML + JavaScript is enough for two flows; no
+  framework and no build step (TypeScript was the original plan; the UI
+  shipped as plain ES modules). Keep the bundle small (the WASM binary is
   already the heavy asset).
 - **Trust through honesty.** The copy must be truthful about what the tool does
   and doesn't guarantee (see caveats). This handles people's secrets;
@@ -80,7 +81,7 @@ Worker**, so the UI thread stays responsive.
 
 1. Wait on Step 1's frozen JS API + Web Worker harness.
 2. Wireframe the two flows (hide / reveal) and the advanced options.
-3. Static scaffold: HTML/TS, worker wiring, WASM load + ready state.
+3. Static scaffold: HTML/JS, worker wiring, WASM load + ready state.
 4. Implement Hide flow end to end against the WASM lib.
 5. Implement Reveal flow end to end.
 6. Error/edge states (capacity, wrong seed, unsupported format, huge image).
@@ -97,7 +98,8 @@ Implemented as plain HTML + ES-module JS (no build step / npm), served from
 - [x] Wireframes for Hide and Reveal — realised directly as the `web/index.html`
       layout (tabs, dropzones, advanced `<details>`, progress, result).
 - [x] Static scaffold (HTML/JS) with no runtime network dependency — no CDN,
-      external fonts, or fetches beyond the same-origin wasm/worker.
+      external fonts, or fetches beyond the same-origin wasm/worker and the
+      Spec / About fragments.
 - [x] WASM load + Web Worker bootstrap; "ready" / loading state — the header
       status gates on `hddn.ready`.
 - [x] Image input: file picker + drag-and-drop; `accept` type filtering.
@@ -123,6 +125,15 @@ Implemented as plain HTML + ES-module JS (no build step / npm), served from
       per-locale dictionaries bundled in `web/i18n.js` (no runtime fetch, so the
       offline-first / zero-network property holds). Static markup is tagged with
       `data-i18n*` attributes and dynamic JS strings go through `t()`; a header
-      language switcher picks the initial locale from `navigator.language` with
-      English fallback and persists the choice in `localStorage`. UI strings
+      language switcher defaults to English for every first-time visitor (the
+      browser's language is deliberately not consulted) and persists an explicit
+      choice in `localStorage`. UI strings
       only — the secret, seed, and image bytes are never translated or touched.
+- [x] *Spec* and *About the author* tabs. Their content is rendered at build
+      time from `SPEC.md` and `ABOUT.md` by `make docs` (`cmd/specgen`) into
+      `web/spec.html` / `web/about.html`, and fetched same-origin on first use,
+      so it is not in the bytes every visitor downloads. Switching to either
+      tab clears both flows' sensitive state, like any other tab switch.
+- [x] Liability disclaimer: a "no warranty, use at your own risk" notice in the
+      footer (all three locales) and a short form of it above the Hide button,
+      plus a copyright line.

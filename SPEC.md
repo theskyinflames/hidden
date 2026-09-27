@@ -158,6 +158,9 @@ encKey  = HKDF-SHA256(ikm = master, salt = <none>, info = "hidden-v1-enc",  L = 
 permKey = HKDF-SHA256(ikm = master, salt = <none>, info = "hidden-v1-perm", L = 32)
 ```
 
+The info strings carry the project's original name, `hidden`. They are part of
+format version 1 and are not affected by the project's rename to `hddn`.
+
 `info` strings are the ASCII byte sequences shown, without a terminating NUL.
 
 `salt = <none>` means the HKDF-Extract salt is **absent**, which per RFC 5869

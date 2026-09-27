@@ -11,7 +11,9 @@ folded into the H1 change (overflow-guarded, bounded slot math) rather than
 landing as a separate commit. Each item shipped as its own PR.
 
 Scope reviewed: `lib/crypto.go`, `lib/stego.go`, `lib/image.go`,
-`cmd/hddn/main.go`, `README.md`.
+`cmd/hddn/main.go`, `README.md`. File paths and line numbers below are as they
+were at audit time; the library has since moved to `internal/lib/`, and the
+CLI's entry point from `cmd/hidden/` to `cmd/hddn/`.
 
 ---
 
