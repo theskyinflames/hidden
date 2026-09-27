@@ -15,3 +15,7 @@
 
 # Static-site build output (regenerate with `make dist`).
 /dist/
+
+# Local Cloudflare wrangler cache and `wrangler pages dev` state. The cache
+# records the account ID and name, which belong to whoever ran it.
+/.wrangler/
