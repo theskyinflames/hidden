@@ -657,17 +657,22 @@ step has to depend on the gates.
 
 ### 6 — Deploy
 
-Live at **https://hidden-7g0.pages.dev/**. Every check below was run against
-that URL on 2026-09-20, after the deploy job went green.
+Live at **https://hddn.dev/**. Every check below was run against
+https://hidden-7g0.pages.dev/ on 2026-09-20, after the deploy job went green;
+that host, and `www.hddn.dev`, now answer with a 301 to `hddn.dev`.
 
 - [x] Create the Cloudflare Pages project and deploy `dist/`. The project is
       named `hidden`; the `-7g0` in the hostname is a suffix Cloudflare added
       because `hidden.pages.dev` was taken, and mistaking one for the other is
       what the *two repository secrets* section above now warns about.
-- [ ] Custom domain and TLS certificate. **`hddn.dev` is registered**;
-      attaching it to the Pages project (Cloudflare nameservers, then
-      *Custom domains* on the `hidden` project) is still to do. `.dev` is on
-      the HSTS preload list, so it serves HTTPS-only from the first request.
+- [x] Custom domain and TLS certificate. `hddn.dev` is attached to the
+      `hidden` project, with its DNS on Cloudflare. `.dev` is on the HSTS
+      preload list, so it serves HTTPS-only from the first request. A Bulk
+      Redirect rule (account level, so it is not in this repository) sends
+      `hidden-7g0.pages.dev` and `www.hddn.dev` to it with a 301, keeping path
+      and query string; *Include subdomains* is off, so preview deployments at
+      `<hash>.hidden-7g0.pages.dev` are not redirected. `index.html` declares
+      `https://hddn.dev/` as canonical, so search engines index one host.
 - [x] Re-run the step 3 header checks against the live URL. All six headers
       arrive intact on `/`, and on a 404 as well — so the `_headers` file
       parsed and the CDN in front neither stripped nor rewrote anything.
