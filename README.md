@@ -13,9 +13,12 @@ the original but carries the encrypted secret in its least-significant bits.
 The same passphrase gets the secret back out, so you can stash and retrieve
 secrets as often as you like.
 
-It comes in two forms that share the exact same crypto and steganography core:
+It comes in three forms that share the exact same crypto and steganography core:
 
 - **A command-line tool** (`hddn`) — for the terminal.
+- **A desktop app** (`hddn-desktop`) — a native window for macOS, Windows and
+  Linux, built with the [Shirei](https://github.com/hasenj/go-shirei) GUI
+  framework. Like the CLI it works on local files and never touches the network.
 - **A browser app** (`web/`) — the *same* Go code compiled to WebAssembly and
   run **entirely in the user's browser tab**. The passphrase, the secret, and
   the image never leave the page; it works offline. This is the friendly,
@@ -92,9 +95,9 @@ internal/lib    crypto (Argon2id, HKDF, XChaCha20-Poly1305) + LSB-matching stego
     ▲
 internal/app    CQS use cases: HideHandler (command) / RevealHandler (query),
     │           pure and in-memory — no files, no terminal
-    ├───────────────┬────────────────────┐
-cmd/hddn        cmd/hddn-wasm          web/
-(CLI adapter)   (syscall/js adapter)   (Web Worker + plain HTML/JS UI)
+    ├───────────────┬──────────────────┬────────────────────┐
+cmd/hddn        cmd/hddn-desktop   cmd/hddn-wasm          web/
+(CLI adapter)   (Shirei GUI)       (syscall/js adapter)   (Web Worker + plain HTML/JS UI)
 ```
 
 - **`internal/lib`** — the crypto and stego primitives, plus bounded image
@@ -104,6 +107,8 @@ cmd/hddn        cmd/hddn-wasm          web/
   unit-testable without a terminal or filesystem.
 - **`cmd/hddn`** — the CLI: flag parsing, interactive passphrase prompt, file
   I/O → the `app` handlers.
+- **`cmd/hddn-desktop`** — the native desktop app: a Shirei window whose forms
+  drive the same `app` handlers, with Argon2 run off the UI thread.
 - **`cmd/hddn-wasm`** — a thin `syscall/js` adapter (`GOOS=js GOARCH=wasm`)
   exposing the same handlers to JavaScript. See
   [`WASM_API.md`](WASM_API.md) for the frozen JS API contract.
@@ -120,7 +125,8 @@ cmd/hddn        cmd/hddn-wasm          web/
 
 The dependency footprint is deliberately small (`golang.org/x/crypto`,
 `golang.org/x/term`, `goldmark` for the build-time Markdown rendering only,
-`testify` for tests).
+`testify` for tests). Shirei and its dependencies are linked only into
+`hddn-desktop`; the CLI, the WASM module and the web server never import them.
 
 ## Using the CLI
 
@@ -150,6 +156,30 @@ than a full-resolution photo. `hide -max-dimension N` downscales the carrier
 can shrink the output dramatically — e.g. a 1600×1200 carrier drops from ~2.9 MB
 to ~0.2 MB at `-max-dimension 512`. Downscale too far and the carrier won't have
 capacity for the secret (`hide` errors cleanly if so).
+
+## Using the desktop app
+
+```sh
+make desktop          # builds bin/hddn-desktop
+./bin/hddn-desktop
+```
+
+It needs no cgo, so it cross-compiles for macOS, Windows and Linux from any
+machine (`GOOS=windows go build ./cmd/hddn-desktop`). The window follows the
+system's light/dark appearance. The two flows mirror the CLI:
+
+- **Hide** — pick a carrier PNG or JPEG with the built-in file browser, type the
+  secret and a masked, double-confirmed passphrase, and save the stego PNG
+  (by default next to the carrier as `<name>.hddn.png`). *Advanced settings*
+  exposes the Argon2id cost and the downscale size, defaulting to the CLI's.
+- **Reveal** — pick the stego PNG and enter the passphrase; the secret is shown
+  masked, with show / copy / clear.
+
+The same output safety rules apply: writes are atomic, and the app refuses to
+write over the carrier or an existing file unless *Overwrite* is ticked.
+
+`hddn-desktop -png out.png [-reveal]` renders one frame headlessly and exits,
+which is handy for checking the layout without opening a window.
 
 ## Using the browser app
 
@@ -204,7 +234,10 @@ work:
   wiped after use, but this is best-effort: Go's GC can copy values around the
   heap, there's no `mlock` yet (so secrets may hit swap), and the runtime gives
   no volatile-write guarantee. It shrinks the exposure window rather than
-  eliminating it. **In the browser this is weaker still** — a JS/GC/WASM runtime
+  eliminating it. **The desktop app is weaker than the CLI here**: its text
+  fields hold the passphrase and secret as Go strings while you type, which
+  can't be wiped — the app drops them after each operation, but the CLI is the
+  stricter choice. **In the browser this is weaker still** — a JS/GC/WASM runtime
   gives even less control over copies, so the in-product copy says so plainly.
 
 ## License

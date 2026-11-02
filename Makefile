@@ -3,6 +3,11 @@ default: test lint
 build:
 	go build -o bin/hddn ./cmd/hddn
 
+# The native desktop app (see README.md). Pure Go, no cgo: cross-compile with
+# e.g. `make desktop GOOS=windows`.
+desktop:
+	go build -o bin/hddn-desktop ./cmd/hddn-desktop
+
 # The flags every path that ships the module builds it with. The Dockerfile
 # passes these to both its builds; `make wasm` did not, so `make dist`
 # published a module ~200 KB larger than the image's -- debug data downloaded
